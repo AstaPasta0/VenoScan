@@ -701,7 +701,7 @@ def plot_roc_pr_curves(
 
     ax_roc.plot([0, 1], [0, 1], color="#AAAAAA", linestyle=":", linewidth=1.2)
     ax_roc.set_title("A. Receiver Operating Characteristic (Blind Test Set)", pad=10)
-    ax_roc.set_xlabel("False Positive Rate (1 ? Specificity)")
+    ax_roc.set_xlabel("False Positive Rate (1 \u2212 Specificity)")
     ax_roc.set_ylabel("True Positive Rate (Venomous Recall)")
     ax_roc.set_xlim(-0.02, 1.02)
     ax_roc.set_ylim(-0.02, 1.03)
@@ -710,7 +710,7 @@ def plot_roc_pr_curves(
     axins.set_xlim(0.0, 0.16)
     axins.set_ylim(0.78, 1.005)
     axins.grid(True, linestyle=":", alpha=0.5)
-    axins.set_title("High-Recall Zoom (FPR 0.00?0.16)", fontsize=8.8, fontweight="bold", pad=5)
+    axins.set_title("High-Recall Zoom (FPR 0.00\u20130.16)", fontsize=8.8, fontweight="bold", pad=5)
     axins.tick_params(labelsize=8.0)
     for spine in axins.spines.values():
         spine.set_visible(True)
@@ -728,7 +728,7 @@ def plot_roc_pr_curves(
         color="#666666",
         style="italic",
     )
-    ax_pr.set_title("B. Precision?Recall Curve (Blind Test Set, 18.4% Venomous)", pad=10)
+    ax_pr.set_title("B. Precision\u2013Recall Curve (Blind Test Set, 18.4% Venomous)", pad=10)
     ax_pr.set_xlabel("Venomous Recall (Sensitivity)")
     ax_pr.set_ylabel("Precision (Positive Predictive Value)")
     ax_pr.set_xlim(-0.02, 1.02)
@@ -805,11 +805,11 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
     axes[0].set_yticks(y_pos)
     axes[0].set_yticklabels(labels, fontsize=8.8)
     axes[0].invert_yaxis()
-    axes[0].set_xlim(0.0, 1.13)
+    axes[0].set_xlim(0, 1.18)
     axes[0].set_xlabel("Score (Higher is Better)")
     axes[0].set_title("A. Discrimination Staircase (PR-AUC & ROC-AUC)")
     axes[0].grid(True, axis="x", linestyle=":", alpha=0.55)
-    axes[0].legend(loc="lower right", fontsize=8.5)
+    axes[0].legend(loc="upper right", fontsize=8.5)
     for bar, val in zip(b1, summary_df["PR-AUC"]):
         axes[0].text(
             val + 0.012,

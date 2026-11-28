@@ -242,7 +242,7 @@ Standard Stage-4 `Grad-CAM++` on FCMAE-pretrained `ConvNeXt-V2` can occasionally
 
 ![Dual-Backbone LayerCAM Explainability Comparison](results/figures/fig10_gradcam_raw_vs_crop.png)
 
-Inspecting the hardest blind-test mistakes highlights heavily occluded snakes in False Negatives and classic harmless Batesian mimics (*Lampropeltis*, *Nerodia*, *Heterodon*) in False Positives:
+Inspecting the hardest blind-test mistakes highlights heavily occluded/convergent venomous snakes in False Negatives (*Austrelaps labialis*, *Trimeresurus albolabris*, *Atractaspis bibronii*) and upstream WHO MIVS taxonomic/non-MIVS venomous edge cases (*Craspedocephalus rubeus*, *Micrurus diutius*, *Trimeresurus sabahi*) in nominal False Positives:
 
 ![Failure-Mode Analysis Grid Paired with LayerCAM](results/figures/fig11_failure_analysis_grid.png)
 

@@ -320,7 +320,7 @@ def plot_metrics_dashboard(report_df: pd.DataFrame, fig_dir: Path) -> None:
 
     ax1.set_xticks(x)
     ax1.set_xticklabels(labels, fontsize=8, rotation=18, ha="right")
-    ax1.set_ylim(25, 106)
+    ax1.set_ylim(25, 109)
     ax1.set_ylabel("Percentage (%)")
     ax1.set_title(
         "A. Complete Classification Metrics Across All Models & VenoScan Modes (Blind Test Set)"
@@ -392,7 +392,7 @@ def plot_metrics_dashboard(report_df: pd.DataFrame, fig_dir: Path) -> None:
 
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels, fontsize=8, rotation=18, ha="right")
-    ax2.set_ylim(0.32, 1.05)
+    ax2.set_ylim(0.28, 1.09)
     ax2.set_ylabel("Score (0.0 – 1.0)")
     ax2.set_title(
         "B. F1-Score, PR-AUC, and ROC-AUC Trajectory Across the Ablation Ladder"

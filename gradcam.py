@@ -408,7 +408,7 @@ def main():
     fig.text(
         0.5,
         0.445,
-        "B. Hardest False Positives — Harmless Batesian Mimics Flagged as Venomous",
+        "B. Nominal MIVS = 0 Specimens Flagged as Venomous (Taxonomic & Non-MIVS Edge Cases)",
         ha="center",
         va="center",
         fontsize=11.5,
