@@ -1,0 +1,109 @@
+{
+  "models": {
+    "exp1_custom_cnn": {
+      "dual_head": false,
+      "calibrator": {
+        "a": 0.8751188638693917,
+        "b": -0.22188151092823905
+      },
+      "tau_star": 0.28
+    },
+    "exp2_resnet50": {
+      "dual_head": false,
+      "calibrator": {
+        "a": 0.53781881299641,
+        "b": -0.4785876835174531
+      },
+      "tau_star": 0.285
+    },
+    "exp3_convnextv2_tiny_raw": {
+      "dual_head": false,
+      "calibrator": {
+        "a": 0.4874382022113867,
+        "b": -0.3469662156816411
+      },
+      "tau_star": 0.33
+    },
+    "exp4_convnextv2_tiny_crop": {
+      "dual_head": false,
+      "calibrator": {
+        "a": 0.39011811085175946,
+        "b": -0.3849118094978225
+      },
+      "tau_star": 0.295
+    },
+    "exp5_convnextv2_tiny_dual": {
+      "dual_head": true,
+      "calibrator": {
+        "w_bin": 0.2872344916046937,
+        "w_agg": 0.773883712956197,
+        "b": -0.26225942109781336
+      },
+      "tau_star": 0.27
+    },
+    "exp6_convnextv2_base_224": {
+      "dual_head": true,
+      "calibrator": {
+        "w_bin": 0.2628549639240102,
+        "w_agg": 0.8125426530721707,
+        "b": -0.2949622907569728
+      },
+      "tau_star": 0.255
+    },
+    "exp6_convnextv2_base_384": {
+      "dual_head": true,
+      "calibrator": {
+        "w_bin": 0.2111725812492703,
+        "w_agg": 0.9791251033173142,
+        "b": -0.21652694903448383
+      },
+      "tau_star": 0.295
+    },
+    "exp7_effnetv2_m_224": {
+      "dual_head": true,
+      "calibrator": {
+        "w_bin": 0.2091295697899924,
+        "w_agg": 0.8141184778682895,
+        "b": -0.3819482592761454
+      },
+      "tau_star": 0.265
+    },
+    "exp7_effnetv2_m_384": {
+      "dual_head": true,
+      "calibrator": {
+        "w_bin": 0.19046285187703416,
+        "w_agg": 1.009259146484807,
+        "b": -0.4446484591311106
+      },
+      "tau_star": 0.26
+    }
+  },
+  "ensemble": {
+    "members": [
+      "exp6_convnextv2_base_384",
+      "exp7_effnetv2_m_384"
+    ],
+    "weight_convnext_base": 0.8,
+    "weight_effnetv2_m": 0.2,
+    "visual_only": {
+      "calibrator": {
+        "w_bin": 0.1589131849244779,
+        "w_agg": 1.0954081229819537,
+        "b": -0.26193172093386896
+      },
+      "tau_image": 0.255,
+      "tau_obs": 0.28
+    },
+    "country_prior": {
+      "smoothing": 2.0,
+      "beta": 0.75,
+      "calibrator": {
+        "w_bin": 0.05842240961004591,
+        "w_agg": 1.0977786982075604,
+        "b": -0.3298444712988633
+      },
+      "tau_image": 0.28,
+      "tau_obs": 0.29
+    }
+  }
+}

@@ -1,0 +1,244 @@
+{
+  "specimens": [
+    {
+      "id": "ven_01",
+      "observation_id": "110160166",
+      "binomial_name": "Naja nivea",
+      "venomous": 1,
+      "code": "BW",
+      "images": [
+        "images/ven_01_naja_nivea.jpg"
+      ]
+    },
+    {
+      "id": "ven_02",
+      "observation_id": "63406323",
+      "binomial_name": "Vipera berus",
+      "venomous": 1,
+      "code": "",
+      "images": [
+        "images/ven_02_vipera_berus.jpg"
+      ]
+    },
+    {
+      "id": "ven_03",
+      "observation_id": "36889239",
+      "binomial_name": "Bungarus caeruleus",
+      "venomous": 1,
+      "code": "LK",
+      "images": [
+        "images/ven_03_bungarus_caeruleus.jpg"
+      ]
+    },
+    {
+      "id": "ven_04",
+      "observation_id": "53121953",
+      "binomial_name": "Bothrops asper",
+      "venomous": 1,
+      "code": "HN",
+      "images": [
+        "images/ven_04_bothrops_asper.jpg"
+      ]
+    },
+    {
+      "id": "ven_05",
+      "observation_id": "63227207",
+      "binomial_name": "Pseudonaja textilis",
+      "venomous": 1,
+      "code": "AU",
+      "images": [
+        "images/ven_05_pseudonaja_textilis.jpg"
+      ]
+    },
+    {
+      "id": "ven_06",
+      "observation_id": "84762098",
+      "binomial_name": "Acanthophis antarcticus",
+      "venomous": 1,
+      "code": "AU",
+      "images": [
+        "images/ven_06_acanthophis_antarcticus.jpg"
+      ]
+    },
+    {
+      "id": "ven_07",
+      "observation_id": "3933422",
+      "binomial_name": "Crotalus viridis",
+      "venomous": 1,
+      "code": "CA",
+      "images": [
+        "images/ven_07_crotalus_viridis.jpg"
+      ]
+    },
+    {
+      "id": "ven_08",
+      "observation_id": "144605857",
+      "binomial_name": "Dispholidus typus",
+      "venomous": 1,
+      "code": "ZA",
+      "images": [
+        "images/ven_08_dispholidus_typus.jpg"
+      ]
+    },
+    {
+      "id": "ven_09",
+      "observation_id": "110304191",
+      "binomial_name": "Crotalus scutulatus",
+      "venomous": 1,
+      "code": "",
+      "images": [
+        "images/ven_09_crotalus_scutulatus.jpg"
+      ]
+    },
+    {
+      "id": "ven_10",
+      "observation_id": "39487051",
+      "binomial_name": "Tropidolaemus wagleri",
+      "venomous": 1,
+      "code": "TH",
+      "images": [
+        "images/ven_10_tropidolaemus_wagleri.jpg"
+      ]
+    },
+    {
+      "id": "ven_11",
+      "observation_id": "50367990",
+      "binomial_name": "Oxyuranus scutellatus",
+      "venomous": 1,
+      "code": "AU",
+      "images": [
+        "images/ven_11_oxyuranus_scutellatus.jpg"
+      ]
+    },
+    {
+      "id": "ven_12",
+      "observation_id": "131429977",
+      "binomial_name": "Bothrops atrox",
+      "venomous": 1,
+      "code": "CO",
+      "images": [
+        "images/ven_12_bothrops_atrox.jpg"
+      ]
+    },
+    {
+      "id": "harm_13",
+      "observation_id": "96686170",
+      "binomial_name": "Natrix natrix",
+      "venomous": 0,
+      "code": "SE",
+      "images": [
+        "images/harm_13_natrix_natrix.jpg"
+      ]
+    },
+    {
+      "id": "harm_14",
+      "observation_id": "4343160",
+      "binomial_name": "Pituophis catenifer",
+      "venomous": 0,
+      "code": "MX",
+      "images": [
+        "images/harm_14_pituophis_catenifer.jpg"
+      ]
+    },
+    {
+      "id": "harm_15",
+      "observation_id": "74260613",
+      "binomial_name": "Pantherophis guttatus",
+      "venomous": 0,
+      "code": "US",
+      "images": [
+        "images/harm_15_pantherophis_guttatus.jpg"
+      ]
+    },
+    {
+      "id": "harm_16",
+      "observation_id": "12089956",
+      "binomial_name": "Nerodia erythrogaster",
+      "venomous": 0,
+      "code": "",
+      "images": [
+        "images/harm_16_nerodia_erythrogaster.jpg"
+      ]
+    },
+    {
+      "id": "harm_17",
+      "observation_id": "112761752",
+      "binomial_name": "Storeria dekayi",
+      "venomous": 0,
+      "code": "CA",
+      "images": [
+        "images/harm_17_storeria_dekayi.jpg"
+      ]
+    },
+    {
+      "id": "harm_18",
+      "observation_id": "25853274",
+      "binomial_name": "Thamnophis sirtalis",
+      "venomous": 0,
+      "code": "",
+      "images": [
+        "images/harm_18_thamnophis_sirtalis.jpg"
+      ]
+    },
+    {
+      "id": "harm_19",
+      "observation_id": "65475098",
+      "binomial_name": "Spalerosophis diadema",
+      "venomous": 0,
+      "code": "AE",
+      "images": [
+        "images/harm_19_spalerosophis_diadema.jpg"
+      ]
+    },
+    {
+      "id": "harm_20",
+      "observation_id": "63320630",
+      "binomial_name": "Python regius",
+      "venomous": 0,
+      "code": "NG",
+      "images": [
+        "images/harm_20_python_regius.jpg"
+      ]
+    },
+    {
+      "id": "harm_21",
+      "observation_id": "24382524",
+      "binomial_name": "Natrix tessellata",
+      "venomous": 0,
+      "code": "MK",
+      "images": [
+        "images/harm_21_natrix_tessellata.jpg"
+      ]
+    },
+    {
+      "id": "harm_22",
+      "observation_id": "20704277",
+      "binomial_name": "Heterodon platirhinos",
+      "venomous": 0,
+      "code": "",
+      "images": [
+        "images/harm_22_heterodon_platirhinos.jpg"
+      ]
+    },
+    {
+      "id": "harm_23",
+      "observation_id": "86855174",
+      "binomial_name": "Eunectes murinus",
+      "venomous": 0,
+      "code": "BR",
+      "images": [
+        "images/harm_23_eunectes_murinus.jpg"
+      ]
+    },
+    {
+      "id": "harm_24",
+      "observation_id": "129276699",
+      "binomial_name": "Natrix helvetica",
+      "venomous": 0,
+      "code": "DE",
+      "images": [
+        "images/harm_24_natrix_helvetica.jpg"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+cff-version: 1.2.0
+title: "VenoScan & VenoScan-Geo: Multi-Task Pure-CNN Snake Envenomation Triage and 1,784-Species Identification"
+message: "If you use VenoScan, its pretrained weights, or its evaluation protocol in your research, please cite this repository."
+type: software
+version: 1.0.0
+date-released: 2026-11-28
+license: MIT
+repository-code: "https://github.com/AstaPasta0/VenoScan"
+url: "https://github.com/AstaPasta0/VenoScan"
+keywords:
+  - snakebite-triage
+  - venomous-snake-classification
+  - snakeclef
+  - convnextv2
+  - efficientnetv2
+  - yolov8
+  - layercam
+  - clinical-ai
+  - pytorch
+  - computer-vision
+authors:
+  - family-names: "Qaid"
+    given-names: "Abdallah Mojibo"
+    affiliation: "Misr University for Science and Technology (MUST)"
+  - family-names: "Ibrahim"
+    given-names: "Omar Ashraf"
+    affiliation: "Misr University for Science and Technology (MUST)"
+  - family-names: "Salah"
+    given-names: "Mahmoud Ahmed"
+    affiliation: "Misr University for Science and Technology (MUST)"
+  - family-names: "Matar"
+    given-names: "Ahmed Mohammed"
+    affiliation: "Misr University for Science and Technology (MUST)"
+  - family-names: "Abdellatif"
+    given-names: "Ahmed Ragab"
+    affiliation: "Misr University for Science and Technology (MUST)"

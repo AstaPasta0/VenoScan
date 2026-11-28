@@ -1,0 +1,16 @@
+# PyTorch & torchvision are installed automatically by Launch_VenoScan.bat
+# matched to your GPU (CUDA) or CPU. For manual Linux/macOS installs, run:
+#   pip install --no-cache-dir torch torchvision && pip install --no-cache-dir -r requirements.txt
+
+timm>=1.0.9
+ultralytics>=8.3.0
+albumentations>=1.4.14
+grad-cam>=1.5.0
+opencv-python>=4.10.0
+numpy>=1.26.0
+pandas>=2.2.0
+scipy>=1.13.0
+scikit-learn>=1.5.0
+Pillow>=10.4.0
+matplotlib>=3.9.0
+tqdm>=4.66.0

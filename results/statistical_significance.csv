@@ -1,0 +1,8 @@
+Hypothesis,Comparison (A vs B),Delta PR-AUC,p (PR-AUC),Delta Cost/1k,p (Cost/1k)
+H1: YOLO Cropping,Exp 4: ConvNeXt-V2-Tiny (YOLO) vs Exp 3: ConvNeXt-V2-Tiny (Raw),+0.0137,0.0040,-9.63,0.1938
+H2: Dual-Head + Safe-GeM,Exp 5: ConvNeXt-V2-Tiny (Dual-Head) vs Exp 4: ConvNeXt-V2-Tiny (YOLO),+0.0797,0.0020,-104.34,0.0020
+H3: Hero Backbone vs ResNet-50,Exp 6b: ConvNeXt-V2-Base (384+TTA) vs Exp 2: ResNet-50 (Baseline),+0.2772,0.0020,-344.41,0.0020
+H4a: Ensemble vs ConvNeXt-Base,"VenoScan (Visual, Image) vs Exp 6b: ConvNeXt-V2-Base (384+TTA)",+0.0036,0.0020,-3.90,0.1858
+H4b: Ensemble vs EffNetV2-M,"VenoScan (Visual, Image) vs Exp 7b: EfficientNetV2-M (384+TTA)",+0.0312,0.0020,-47.25,0.0020
+H5: Geo Prior (Image Level),"VenoScan-Geo (ER, Image) vs VenoScan (Visual, Image)",+0.0282,0.0020,-49.16,0.0020
+H6: Geo Prior (Observation Level),"VenoScan-Geo (ER, Obs) vs VenoScan (Visual, Obs)",+0.0240,0.0020,-47.47,0.0020
