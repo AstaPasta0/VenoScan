@@ -2,6 +2,8 @@
 
 This document provides the complete engineering, mathematical, and experimental specification of **VenoScan** and **VenoScan-Geo**—from raw benchmark acquisition and integrity auditing through object-localized cropping, biologically safe preprocessing, pure-CNN multi-task modeling, 3-stage progressive training, post-hoc clinical calibration, Bayesian geographic inference, paired bootstrap verification, sink-free explainability, and cross-platform deployment. Every equation, tensor dimension, hyperparameter, and metric below maps directly to the verified source code in this repository.
 
+> **Companion Documentation:** [IEEE Research Methodology Monograph (`METHODOLOGY.md`)](METHODOLOGY.md) · [Quick Start & Benchmarks (`README.md`)](README.md) · [Developer & Reproduction Handbook (`PROJECT_GUIDE.md`)](PROJECT_GUIDE.md)
+
 ---
 
 ## Table of Contents
@@ -69,9 +71,9 @@ Raw SnakeCLEF 2023 (17 GB Train + 1.5 GB Val 500px archives + 3 official CSVs)
   │                         Platt calibration, Bayes-aligned τ* sweep, β=0.75 Bayesian country prior
   │                         ──▶ results/{calibration_params.json, ablation_table_test.*, figures/fig1–fig6}
   │
-  ├─▶ analytics_charts.py : Dataset EDA, risk separation histograms, dashboard, head-to-head & architecture
-  │   + gradcam.py          + Stage-3 LayerCAM explainability & error grids (fig7–fig13, 300 DPI)
-  │   + bootstrap_stats.py  + 1,000-resample paired bootstrap 95% CIs & two-sided p-values
+  ├─▶ analytics_charts.py : Dataset EDA, risk separation histograms, dashboard, head-to-head, architecture,
+  │   + gradcam.py          4-mode matrix, multi-angle/Platt & regional geo lift + 65/35 Ensemble LayerCAM
+  │   + bootstrap_stats.py  (17 PNGs at 300 DPI) + 1,000-resample paired bootstrap 95% CIs & two-sided p-values
   │
   └─▶ export_release.py   : EMA fp32 → fp16 compression (4.0× smaller), 209-country priors npz (0.47 MB),
                             and 24 curated single-photo blind-test demo specimens (1.85 MB)
@@ -251,6 +253,8 @@ $$
 \mathbf{h} = \text{LayerNorm}\!\Big(\big[\,\mathbf{g}_{\text{GAP}}(\mathbf{F}) \;\|\; \mathbf{g}_{\text{GeM}}(\mathbf{F})\,\big]\Big) \in \mathbb{R}^{2C}
 $$
 
+![Dual-Head Pure-CNN Topology, GAP + Safe-GeM and ClinicalDualHeadLoss Signal Flow](results/figures/meth_fig2_dual_head_topology_and_loss.png)
+
 ---
 
 ## 7. Clinical Multi-Task Loss Function (`ClinicalDualHeadLoss`)
@@ -307,22 +311,27 @@ All 9 training stages ran on a single **NVIDIA GeForce RTX 5070 (12 GB VRAM, Bla
    * `ResNet-50`: `layer4` $\times 1.0$, `layer3` $\times 0.85$, `layer2` $\times 0.85^2$, `conv1 / bn1 / layer1` $\times 0.85^3$.
 3. **Stage 3 — `384×384` High-Resolution Polish (`4` epochs):** Initializes from Stage-2 `best.pt` EMA weights (`init_from`), enables gradient checkpointing (`grad_ckpt = True`) to fit inside 12 GB VRAM (`~10.2–10.5 GB` peak), switches to gentle learning rates and `light_aug = True`, and adapts kernels to sharper cranial/scale resolution.
 
-### Complete 9-Run Hyperparameter & Compute Schedule
+![Three-Stage Progressive Training Curriculum and 4-Mode Clinical Serving Flow](results/figures/meth_fig3_training_and_4mode_inference.png)
 
-| Run ID | Resolution | Eff. Batch (`bs × accum`) | Warmup + Max Ep | Backbone LR | Head LR | Grad Ckpt | Light Aug | Observed Time / Ep (RTX 5070) |
+### Complete 9-Run Hyperparameter, Compute & Train/Validation Loss Schedule
+
+| Run ID | Resolution | Eff. Batch (`bs × accum`) | Warmup + Max Ep | Backbone LR / Head LR | Best Ep (`best.pt`) | Best Train / Val Loss | Final Ep Train / Val Loss | Observed Time / Ep |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `exp1_custom_cnn` | `224×224` | 64 (`64×1`) | 0 + 15 | `1.0e-3` | `1.0e-3` | No | No | ~230 s |
-| `exp2_resnet50` | `224×224` | 64 (`64×1`) | 1 + 12 | `1.0e-4` | `1.0e-3` | No | No | ~254 s |
-| `exp3_convnextv2_tiny_raw` | `224×224` | 64 (`64×1`) | 1 + 12 | `5.0e-5` | `5.0e-4` | No | No | ~355 s |
-| `exp4_convnextv2_tiny_crop` | `224×224` | 64 (`64×1`) | 1 + 12 | `5.0e-5` | `5.0e-4` | No | No | ~355 s |
-| `exp5_convnextv2_tiny_dual` | `224×224` | 64 (`64×1`) | 2 + 16 | `5.0e-5` | `3.0e-4` | No | No | ~518 s |
-| `exp6_convnextv2_base_224` | `224×224` | 64 (`32×2`) | 2 + 16 *(early stop Ep 12)* | `4.0e-5` | `3.0e-4` | No | No | ~1,213 s |
-| **`exp6_convnextv2_base_384`** | **`384×384`** | 64 (`8×8`) | 0 + 4 | `1.0e-5` | `5.0e-5` | **Yes** | **Yes** | ~3,935 s |
-| `exp7_effnetv2_m_224` | `224×224` | 64 (`32×2`) | 2 + 16 | `6.0e-5` | `3.0e-4` | No | No | ~585 s |
-| **`exp7_effnetv2_m_384`** | **`384×384`** | 72 (`12×6`) | 0 + 4 | `1.5e-5` | `6.0e-5` | **Yes** | **Yes** | ~2,699 s |
+| `exp1_custom_cnn` | `224×224` | 64 (`64×1`) | 0 + 15 | `1.0e-3` / `1.0e-3` | Ep 15 | `0.4231` / `0.4352` | Ep 15: `0.4231` / `0.4352` | ~230 s |
+| `exp2_resnet50` | `224×224` | 64 (`64×1`) | 1 + 12 | `1.0e-4` / `1.0e-3` | Ep 9 | `0.2209` / `0.3723` | Ep 12: `0.2079` / `0.3830` | ~254 s |
+| `exp3_convnextv2_tiny_raw` | `224×224` | 64 (`64×1`) | 1 + 12 | `5.0e-5` / `5.0e-4` | Ep 8 | `0.1534` / `0.3210` | Ep 12: `0.1211` / `0.3695` | ~530 s |
+| `exp4_convnextv2_tiny_crop` | `224×224` | 64 (`64×1`) | 1 + 12 | `5.0e-5` / `5.0e-4` | Ep 11 | `0.1177` / `0.3698` | Ep 12: `0.1153` / `0.3744` | ~526 s |
+| `exp5_convnextv2_tiny_dual` | `224×224` | 64 (`64×1`) | 2 + 16 | `5.0e-5` / `3.0e-4` | Ep 16 | `1.0958` / `2.3909` | Ep 16: `1.0958` / `2.3909` | ~518 s |
+| `exp6_convnextv2_base_224` | `224×224` | 64 (`32×2`) | 2 + 16 *(early stop Ep 12)* | `4.0e-5` / `3.0e-4` | Ep 7 | `1.0317` / `2.1484` | Ep 12: `0.8700` / `2.2054` | ~1,213 s |
+| **`exp6_convnextv2_base_384`** | **`384×384`** | 64 (`8×8`, Grad Ckpt + Light Aug) | 0 + 4 | `1.0e-5` / `5.0e-5` | **Ep 2** | **`0.9075` / `1.9271`** | Ep 4: `0.8731` / `1.9478` | ~3,935 s |
+| `exp7_effnetv2_m_224` | `224×224` | 64 (`32×2`) | 2 + 16 | `6.0e-5` / `3.0e-4` | Ep 15 | `0.9434` / `2.6807` | Ep 16: `0.9435` / `2.6798` | ~585 s |
+| **`exp7_effnetv2_m_384`** | **`384×384`** | 72 (`12×6`, Grad Ckpt + Light Aug) | 0 + 4 | `1.5e-5` / `6.0e-5` | **Ep 1** | **`1.1531` / `2.2405`** | Ep 4: `0.9802` / `2.3533` | ~2,699 s |
 
-### Observed Validation Convergence Insights (`fig1_learning_curves.png`)
-* **Stage-3 High-Res Adaptation Speed:** `exp6_convnextv2_base_384` peaked at **Epoch 2** (`Val PR-AUC = 0.9257`, `Val SpTop1 = 57.89%`, up from `0.8925` / `51.42%` at 224px) and `exp7_effnetv2_m_384` peaked at **Epoch 1** (`Val PR-AUC = 0.8882`, `Val SpTop1 = 50.64%`, up from `0.8361` / `41.57%` at 224px) before validation loss gently rose—confirming that PR-AUC-guided `best.pt` selection locked in the exact generalization peak.
+### Data-Grounded Loss & Convergence Analysis (`fig1_learning_curves.png`)
+* **Two Native Loss Scales (`BCE` vs. `ClinicalDualHeadLoss`):** Single-head runs (`Exp 1–4`, Panel A) optimize unweighted binary cross-entropy (`~0.11–0.52`), whereas dual-head runs (`Exp 5–7`, Panel B) optimize the 3-term multi-task objective $\mathcal{L}_{\text{bin}} + 0.6\mathcal{L}_{\text{sp}} + 0.2\mathcal{L}_{\text{cons}}$ over `1,784` classes (`~0.87–3.03`). Keeping them on separate native-scale panels preserves visual fidelity.
+* **Why Single-Head Validation BCE Rises Slightly After Epoch 4 While PR-AUC Keeps Climbing (`Exp 2–4`):** In `Exp 2`, `Exp 3`, and `Exp 4`, raw validation BCE reaches its minimum at Epoch 4 (`0.3485`, `0.2772`, and `0.2764`, respectively) before edging up to `0.3723`, `0.3210`, and `0.3698` at the peak-PR-AUC epochs (`Ep 9`, `Ep 8`, `Ep 11`). This reflects standard logit sharpening on ambiguous boundary images: rank ordering (`PR-AUC` / `ROC-AUC`) improves even as raw logit magnitude becomes overconfident—an effect later neutralized by validation Platt temperature scaling ($a \in [0.390, 0.538] < 1.0$).
+* **Why Dual-Head Validation Loss Sits Above Training Loss (`Exp 5–7`):** Dual-head training (`use_sampler = True`) draws inverse-$\sqrt{N_s}$-rebalanced batches so rare species are practiced more evenly, whereas validation evaluates on the natural heavy-tailed iNaturalist distribution alongside $\varepsilon = 0.10$ cost-sensitive label smoothing across `1,784` classes (which induces a positive entropy floor on $\mathcal{L}_{\text{sp}}$). Crucially, transitioning from `224×224` to `384×384` Stage-3 polish sharply lowers validation loss (`2.1484 → 1.9271` in `ConvNeXt-V2-Base`; `2.6807 → 2.2405` in `EfficientNetV2-M`), confirming genuine fine-grained morphological generalization rather than memorization.
+* **Stage-3 High-Res Adaptation Speed:** `exp6_convnextv2_base_384` peaked at **Epoch 2** (`Val PR-AUC = 0.9257`, `Val SpTop1 = 57.89%`, up from `0.8925` / `51.42%` at 224px) and `exp7_effnetv2_m_384` peaked at **Epoch 1** (`Val PR-AUC = 0.8882`, `Val SpTop1 = 50.64%`, up from `0.8361` / `41.57%` at 224px) before validation loss gently rose (`1.9138 → 1.9478` and `2.2405 → 2.3533`)—confirming that PR-AUC-guided `best.pt` selection locked in the exact generalization peak.
 * **Uncalibrated Imbalance Trap (`Exp 1`):** Under unweighted BCE and a naive `0.50` cutoff, `Exp 1` stayed conservatively below `0.50` (`Val Recall = 7.9%` at Ep 15 despite `ROC-AUC = 0.7266`), directly motivating asymmetric clinical loss and post-hoc threshold calibration.
 
 ![Validation Learning Curves Across All Pure-CNN Experiments](results/figures/fig1_learning_curves.png)
@@ -368,13 +377,33 @@ $$
 \hat{p}_{\text{cal}} = \sigma\!\Big(w_{\text{bin}}\,z_{\text{bin}}^{\text{ens}} + w_{\text{agg}}\,\text{logit}(p_{\text{agg}}) + b\Big)
 $$
 
-Evaluating calibration via 15-bin Expected Calibration Error (ECE) on the blind test set yields **`ECE = 0.0059`** (`VenoScan` Visual) and **`ECE = 0.0051`** (`VenoScan-Geo`). Under exact **Bayes Decision Theory** with $C_{\text{FN}} = 5.0$ and $C_{\text{FP}} = 2.0$, a perfectly calibrated model minimizes expected clinical cost by flagging `VENOMOUS` whenever:
+Evaluating calibration via 15-bin Expected Calibration Error (ECE) and Brier score on the blind test set reduces uncalibrated visual fusion ECE (`0.0289`) by **`5.67×`** down to **`ECE = 0.0059`** (**Mode 1: VenoScan Base**) and **`ECE = 0.0051`** (**Mode 3: VenoScan-Geo**), while cutting Brier score by **`83.1%`** across the benchmark (`0.1341` in `Exp 1` $\to$ **`0.0226`** in **Mode 4: VenoScan-Geo + Multi-Angle**):
+
+| Model / Deployment Mode | Calibration Form | $a$ or $w_{\text{bin}}$ | $w_{\text{agg}}$ | Intercept $b$ | Reliance Ratio ($w_{\text{agg}} / w_{\text{bin}}$) | Frozen $\tau^*$ | Blind Test ECE ↓ | Blind Test Brier ↓ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `Exp 1`: Custom 5-Block CNN | Single-Head | `0.8751` | — | `-0.2219` | — | `0.280` | `0.0121` | `0.1341` |
+| `Exp 2`: ResNet-50 (Baseline) | Single-Head | `0.5378` | — | `-0.4786` | — | `0.285` | `0.0081` | `0.0995` |
+| `Exp 3`: ConvNeXt-V2-Tiny (Raw) | Single-Head | `0.4874` | — | `-0.3470` | — | `0.330` | `0.0083` | `0.0790` |
+| `Exp 4`: ConvNeXt-V2-Tiny (YOLO) | Single-Head | `0.3901` | — | `-0.3849` | — | `0.295` | `0.0101` | `0.0765` |
+| `Exp 5`: ConvNeXt-V2-Tiny (`224`, Dual) | Dual-Head | `0.2872` | `0.7739` | `-0.2623` | **`2.69×`** | `0.270` | `0.0054` | `0.0592` |
+| `Exp 6a`: ConvNeXt-V2-Base (`224`) | Dual-Head | `0.2629` | `0.8125` | `-0.2950` | **`3.09×`** | `0.255` | `0.0055` | `0.0500` |
+| `Exp 7a`: EfficientNetV2-M (`224`) | Dual-Head | `0.2091` | `0.8141` | `-0.3819` | `3.89×` | `0.265` | `0.0084` | `0.0655` |
+| `Exp 6b`: ConvNeXt-V2-Base (`384+TTA`) | Dual-Head | `0.2112` | `0.9791` | `-0.2165` | **`4.64×`** | `0.295` | `0.0056` | `0.0394` |
+| `Exp 7b`: EfficientNetV2-M (`384+TTA`) | Dual-Head | `0.1905` | `1.0093` | `-0.4446` | `5.30×` | `0.260` | `0.0074` | `0.0484` |
+| **Mode 1: VenoScan Base** *(Single-Photo, Visual)* | Dual-Head | `0.1589` | `1.0954` | `-0.2619` | **`6.89×`** | `0.255` | `0.0059` | `0.0382` |
+| **Mode 2: VenoScan + Multi-Angle** *(Visual)* | Dual-Head + Pool | `0.1589` | `1.0954` | `-0.2619` | **`6.89×`** | `0.280` | `0.0135` | `0.0335` |
+| **Mode 3: VenoScan-Geo** *(Single-Photo + Country)* | Dual-Head + Prior | `0.0584` | `1.0978` | `-0.3298` | **`18.79×`** | `0.280` | **`0.0051`** | `0.0273` |
+| **Mode 4: VenoScan-Geo + Multi-Angle** *(Full ER)* | Dual-Head + Prior + Pool | `0.0584` | `1.0978` | `-0.3298` | **`18.79×`** | `0.290` | `0.0113` | **`0.0226`** |
+
+Notice the emergent **Taxonomic Reliance Shift (`2.69× → 3.09× → 4.64× → 6.89× → 18.79×`)**: as spatial resolution, ensemble diversity, and geographic conditioning strengthen the 1,784-species posterior, `L-BFGS-B` on validation NLL automatically shifts calibration weight toward $\text{logit}(p_{\text{agg}})$ while retaining $w_{\text{bin}}$ as a visual safety anchor when exact species certainty is low.
+
+Under exact **Bayes Decision Theory** with $C_{\text{FN}} = 5.0$ and $C_{\text{FP}} = 2.0$, a perfectly calibrated model minimizes expected clinical cost by flagging `VENOMOUS` whenever:
 
 $$
 C_{\text{FN}} \cdot p \ge C_{\text{FP}} \cdot (1 - p) \iff p \ge \tau_{\text{Bayes}} = \frac{C_{\text{FP}}}{C_{\text{FN}} + C_{\text{FP}}} = \frac{2}{5 + 2} \approx \mathbf{0.2857}
 $$
 
-Independently sweeping $\tau \in [0.05, 0.95]$ (`181` grid points) strictly on Validation converges to **`τ* = 0.255`** (Visual Image), **`0.280`** (Visual Obs & Geo Image), and **`0.290`** (Geo Obs)—closely matching $\tau_{\text{Bayes}} = 0.2857$ and independently verifying probability calibration.
+Independently sweeping $\tau \in [0.05, 0.95]$ (`181` grid points) strictly on Validation converges to **`τ* = 0.255`** (Mode 1), **`0.280`** (Mode 2 & Mode 3), and **`0.290`** (Mode 4)—tightly bracketing $\tau_{\text{Bayes}} = 0.2857$ and independently verifying probability calibration.
 
 ### 9.5 Multi-Angle Observation Pooling (Probability-Space vs. Logit-Space)
 For encounters with $M \ge 2$ photos sharing an `observation_id`, VenoScan intentionally pools each head in its optimal mathematical space:
@@ -390,56 +419,62 @@ $$
 
 ![Probability Calibration Reliability Diagram and Clinical Threshold Sweep](results/figures/fig4_calibration_and_threshold.png)
 
+![Inside VenoScan: Multi-Angle Observation Scaling and Dual-Head Platt Mechanism](results/figures/fig15_multi_angle_and_platt_mechanism.png)
+
 ![Predicted Calibrated Risk-Score Separation Histograms](results/figures/fig8_probability_histograms.png)
 
 ---
 
 ## 10. Controlled Ablation Study & 1,000-Resample Paired Bootstrap Proof (`bootstrap_stats.py`)
 
-### 10.1 Full Official Blind Test Benchmark (`n = 14,117` Images / `7,816` Observations)
+### 10.1 Full Official Blind Test Benchmark (`n = 14,117` Single-Photo Images / `7,816` Multi-Angle Sightings)
 
-| Model / Experiment | Level | TP | FP | FN | TN | Acc (%) | Prec (%) | Recall (%) | Spec (%) | F1 | PR-AUC | ROC-AUC | ECE ↓ | Cost/1k ↓ | 1,784-Sp Top-1 / Top-5 | τ* |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Exp 1: Custom 5-Block CNN (Scratch) | Image | 1,249 | 2,095 | 1,346 | 9,427 | 75.63 | 37.35 | 48.13 | 81.82 | 0.4206 | 0.3803 | 0.7325 | 0.0121 | 773.54 | — | 0.280 |
-| Exp 2: ResNet-50 (Raw, Binary) | Image | 1,708 | 1,481 | 887 | 10,041 | 83.23 | 53.56 | 65.82 | 87.15 | 0.5906 | 0.6543 | 0.8676 | 0.0081 | 523.98 | — | 0.285 |
-| Exp 3: ConvNeXt-V2-Tiny (Raw, Binary) | Image | 1,862 | 1,009 | 733 | 10,513 | 87.66 | 64.86 | 71.75 | 91.24 | 0.6813 | 0.7724 | 0.9200 | 0.0083 | 402.56 | — | 0.330 |
-| Exp 4: ConvNeXt-V2-Tiny (YOLO Boxes) | Image | 1,932 | 1,116 | 663 | 10,406 | 87.40 | 63.39 | 74.45 | 90.31 | 0.6847 | 0.7860 | 0.9252 | 0.0101 | 392.93 | — | 0.295 |
-| Exp 5: ConvNeXt-V2-Tiny (Dual-Head + GeM) | Image | 2,167 | 967 | 428 | 10,555 | 90.12 | 69.14 | 83.51 | 91.61 | 0.7565 | 0.8657 | 0.9553 | 0.0054 | 288.59 | 45.34% / 66.81% | 0.270 |
-| Exp 6a: ConvNeXt-V2-Base (224px) | Image | 2,252 | 801 | 343 | 10,721 | 91.90 | 73.76 | 86.78 | 93.05 | 0.7975 | 0.8975 | 0.9664 | 0.0055 | 234.96 | 50.83% / 71.60% | 0.255 |
-| Exp 6b: ConvNeXt-V2-Base (384px + TTA) | Image | 2,302 | 535 | 293 | 10,987 | 94.13 | 81.14 | 88.71 | 95.36 | 0.8476 | 0.9315 | 0.9774 | 0.0056 | 179.57 | 57.12% / 77.80% | 0.295 |
-| Exp 7a: EfficientNetV2-M (224px) | Image | 2,097 | 997 | 498 | 10,525 | 89.41 | 67.78 | 80.81 | 91.35 | 0.7372 | 0.8333 | 0.9414 | 0.0084 | 317.63 | 41.29% / 62.14% | 0.265 |
-| Exp 7b: EfficientNetV2-M (384px + TTA) | Image | 2,272 | 766 | 323 | 10,756 | 92.29 | 74.79 | 87.55 | 93.35 | 0.8067 | 0.9040 | 0.9684 | 0.0074 | 222.92 | 50.44% / 71.18% | 0.260 |
-| **VenoScan (80/20 Visual Ensemble)** | Image | 2,341 | 605 | 254 | 10,917 | 93.92 | 79.46 | 90.21 | 94.75 | 0.8450 | 0.9351 | 0.9788 | 0.0059 | 175.67 | 58.53% / 78.95% | 0.255 |
-| **VenoScan (80/20 Visual Ensemble)** | Observation | 1,402 | 285 | 115 | 6,014 | **94.88** | 83.11 | **92.42** | 95.48 | **0.8752** | **0.9534** | **0.9848** | 0.0135 | **146.49** | **64.44% / 84.24%** | 0.280 |
-| **VenoScan-Geo (Ensemble + Country)** | Image | 2,411 | 433 | 184 | 11,089 | 95.63 | 84.77 | 92.91 | 96.24 | 0.8866 | 0.9633 | 0.9891 | **0.0051** | 126.51 | 71.59% / 89.93% | 0.280 |
-| **VenoScan-Geo (Ensemble + Country)** | Observation | 1,439 | 192 | **78** | 6,107 | **96.55** | **88.23** | **94.86** | **96.95** | **0.9142** | **0.9773** | **0.9925** | 0.0113 | **99.03** | **76.42% / 92.67%** | 0.290 |
+| Model / Deployment Mode | Level (`N`) | TP | FP | FN | TN | Acc (%) | Prec (%) | Recall (%) | Spec (%) | F1 | PR-AUC | ROC-AUC | ECE ↓ | Brier ↓ | Cost/1k ↓ | 1,784-Sp Top-1 / Top-5 | τ* |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Exp 1: Custom 5-Block CNN (Scratch) | Single-Photo (`14,117`) | 1,249 | 2,095 | 1,346 | 9,427 | 75.63 | 37.35 | 48.13 | 81.82 | 0.4206 | 0.3803 | 0.7325 | 0.0121 | 0.1341 | 773.54 | — | 0.280 |
+| Exp 2: ResNet-50 (Raw, Binary) | Single-Photo (`14,117`) | 1,708 | 1,481 | 887 | 10,041 | 83.23 | 53.56 | 65.82 | 87.15 | 0.5906 | 0.6543 | 0.8676 | 0.0081 | 0.0995 | 523.98 | — | 0.285 |
+| Exp 3: ConvNeXt-V2-Tiny (Raw, Binary) | Single-Photo (`14,117`) | 1,862 | 1,009 | 733 | 10,513 | 87.66 | 64.86 | 71.75 | 91.24 | 0.6813 | 0.7724 | 0.9200 | 0.0083 | 0.0790 | 402.56 | — | 0.330 |
+| Exp 4: ConvNeXt-V2-Tiny (YOLO Boxes) | Single-Photo (`14,117`) | 1,932 | 1,116 | 663 | 10,406 | 87.40 | 63.39 | 74.45 | 90.31 | 0.6847 | 0.7860 | 0.9252 | 0.0101 | 0.0765 | 392.93 | — | 0.295 |
+| Exp 5: ConvNeXt-V2-Tiny (Dual-Head + GeM) | Single-Photo (`14,117`) | 2,167 | 967 | 428 | 10,555 | 90.12 | 69.14 | 83.51 | 91.61 | 0.7565 | 0.8657 | 0.9553 | 0.0054 | 0.0592 | 288.59 | 45.34% / 66.81% | 0.270 |
+| Exp 6a: ConvNeXt-V2-Base (224px) | Single-Photo (`14,117`) | 2,252 | 801 | 343 | 10,721 | 91.90 | 73.76 | 86.78 | 93.05 | 0.7975 | 0.8975 | 0.9664 | 0.0055 | 0.0500 | 234.96 | 50.83% / 71.60% | 0.255 |
+| Exp 6b: ConvNeXt-V2-Base (384px + TTA) | Single-Photo (`14,117`) | 2,302 | 535 | 293 | 10,987 | 94.13 | 81.14 | 88.71 | 95.36 | 0.8476 | 0.9315 | 0.9774 | 0.0056 | 0.0394 | 179.57 | 57.12% / 77.80% | 0.295 |
+| Exp 7a: EfficientNetV2-M (224px) | Single-Photo (`14,117`) | 2,097 | 997 | 498 | 10,525 | 89.41 | 67.78 | 80.81 | 91.35 | 0.7372 | 0.8333 | 0.9414 | 0.0084 | 0.0655 | 317.63 | 41.29% / 62.14% | 0.265 |
+| Exp 7b: EfficientNetV2-M (384px + TTA) | Single-Photo (`14,117`) | 2,272 | 766 | 323 | 10,756 | 92.29 | 74.79 | 87.55 | 93.35 | 0.8067 | 0.9040 | 0.9684 | 0.0074 | 0.0484 | 222.92 | 50.44% / 71.18% | 0.260 |
+| **Mode 1: VenoScan Base (Single-Photo, Visual)** | Single-Photo (`14,117`) | 2,341 | 605 | 254 | 10,917 | 93.92 | 79.46 | 90.21 | 94.75 | 0.8450 | 0.9351 | 0.9788 | 0.0059 | 0.0382 | 175.67 | 58.53% / 78.95% | 0.255 |
+| **Mode 2: VenoScan + Multi-Angle (Visual)** | Multi-Angle (`7,816`) | 1,402 | 285 | 115 | 6,014 | **94.88** | 83.11 | **92.42** | 95.48 | **0.8752** | **0.9534** | **0.9848** | 0.0135 | 0.0335 | **146.49** | **64.44% / 84.24%** | 0.280 |
+| **Mode 3: VenoScan-Geo (Single-Photo + Country)** | Single-Photo (`14,117`) | 2,411 | 433 | 184 | 11,089 | 95.63 | 84.77 | 92.91 | 96.24 | 0.8866 | 0.9633 | 0.9891 | **0.0051** | 0.0273 | 126.51 | 71.59% / 89.93% | 0.280 |
+| **Mode 4: VenoScan-Geo + Multi-Angle (Full ER)** | Multi-Angle (`7,816`) | 1,439 | 192 | **78** | 6,107 | **96.55** | **88.23** | **94.86** | **96.95** | **0.9142** | **0.9773** | **0.9925** | 0.0113 | **0.0226** | **99.03** | **76.42% / 92.67%** | 0.290 |
+
+![VenoScan 4-Mode Clinical Deployment Matrix](results/figures/fig14_venoscan_4mode_matrix.png)
 
 ### 10.2 Paired Bootstrap 95% Confidence Intervals & Two-Sided $p$-Values ($B = 1,000$)
 
 Using paired index resampling ($B = 1,000$, `seed = 42`) so both models are scored on identical bootstrap draws, the two-sided $p$-value is computed as $p = \min\!\big(1,\, 2 \cdot \min(\frac{\#\{\Delta \le 0\} + 1}{B + 1},\, \frac{\#\{\Delta \ge 0\} + 1}{B + 1})\big)$ (exact finite-sample floor `0.0020` when **1,000/1,000** resamples agree):
 
-| Model | Level | PR-AUC (95% CI) | ROC-AUC (95% CI) | Acc % (95% CI) | Recall % (95% CI) | Cost / 1k (95% CI) ↓ |
+| Model / Deployment Mode | Level | PR-AUC (95% CI) | ROC-AUC (95% CI) | Acc % (95% CI) | Recall % (95% CI) | Cost / 1k (95% CI) ↓ |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| Exp 2: ResNet-50 (Baseline) | Image (`14,117`) | `0.6543 [0.6360, 0.6728]` | `0.8676 [0.8599, 0.8753]` | `83.23 [82.62, 83.84]` | `65.82 [64.04, 67.60]` | `523.98 [501.87, 543.60]` |
-| Exp 3: ConvNeXt-V2-Tiny (Raw) | Image (`14,117`) | `0.7724 [0.7578, 0.7862]` | `0.9200 [0.9147, 0.9253]` | `87.66 [87.11, 88.21]` | `71.75 [70.20, 73.52]` | `402.56 [383.43, 422.90]` |
-| Exp 4: ConvNeXt-V2-Tiny (YOLO) | Image (`14,117`) | `0.7860 [0.7728, 0.7990]` | `0.9252 [0.9203, 0.9307]` | `87.40 [86.87, 87.95]` | `74.45 [72.80, 76.18]` | `392.93 [373.66, 413.34]` |
-| Exp 5: ConvNeXt-V2-Tiny (Dual-Head) | Image (`14,117`) | `0.8657 [0.8555, 0.8760]` | `0.9553 [0.9517, 0.9589]` | `90.12 [89.60, 90.59]` | `83.51 [82.19, 84.97]` | `288.59 [272.50, 304.24]` |
-| Exp 6b: ConvNeXt-V2-Base (384+TTA) | Image (`14,117`) | `0.9315 [0.9247, 0.9385]` | `0.9774 [0.9747, 0.9801]` | `94.13 [93.74, 94.52]` | `88.71 [87.49, 89.97]` | `179.57 [166.39, 193.18]` |
-| Exp 7b: EfficientNetV2-M (384+TTA) | Image (`14,117`) | `0.9040 [0.8953, 0.9126]` | `0.9684 [0.9654, 0.9716]` | `92.29 [91.85, 92.71]` | `87.55 [86.31, 88.77]` | `222.92 [208.47, 236.53]` |
-| VenoScan (Visual, Image) | Image (`14,117`) | `0.9351 [0.9285, 0.9419]` | `0.9788 [0.9762, 0.9815]` | `93.92 [93.52, 94.31]` | `90.21 [89.09, 91.40]` | `175.67 [162.78, 188.43]` |
-| VenoScan-Geo (ER, Image) | Image (`14,117`) | `0.9633 [0.9578, 0.9682]` | `0.9891 [0.9874, 0.9906]` | `95.63 [95.28, 95.97]` | `92.91 [91.93, 93.91]` | `126.51 [115.67, 137.71]` |
-| VenoScan (Visual, Obs) | Obs (`7,816`) | `0.9534 [0.9457, 0.9607]` | `0.9848 [0.9820, 0.9874]` | `94.88 [94.37, 95.34]` | `92.42 [91.05, 93.83]` | `146.49 [131.26, 161.85]` |
-| **VenoScan-Geo (ER, Obs)** | Obs (`7,816`) | **`0.9773 [0.9728, 0.9814]`** | **`0.9925 [0.9906, 0.9944]`** | **`96.55 [96.11, 96.94]`** | **`94.86 [93.76, 96.01]`** | **`99.03 [85.97, 112.73]`** |
+| Exp 2: ResNet-50 (Baseline) | Single-Photo (`14,117`) | `0.6543 [0.6360, 0.6728]` | `0.8676 [0.8599, 0.8753]` | `83.23 [82.62, 83.84]` | `65.82 [64.04, 67.60]` | `523.98 [501.87, 543.60]` |
+| Exp 3: ConvNeXt-V2-Tiny (Raw) | Single-Photo (`14,117`) | `0.7724 [0.7578, 0.7862]` | `0.9200 [0.9147, 0.9253]` | `87.66 [87.11, 88.21]` | `71.75 [70.20, 73.52]` | `402.56 [383.43, 422.90]` |
+| Exp 4: ConvNeXt-V2-Tiny (YOLO) | Single-Photo (`14,117`) | `0.7860 [0.7728, 0.7990]` | `0.9252 [0.9203, 0.9307]` | `87.40 [86.87, 87.95]` | `74.45 [72.80, 76.18]` | `392.93 [373.66, 413.34]` |
+| Exp 5: ConvNeXt-V2-Tiny (Dual-Head) | Single-Photo (`14,117`) | `0.8657 [0.8555, 0.8760]` | `0.9553 [0.9517, 0.9589]` | `90.12 [89.60, 90.59]` | `83.51 [82.19, 84.97]` | `288.59 [272.50, 304.24]` |
+| Exp 6b: ConvNeXt-V2-Base (384+TTA) | Single-Photo (`14,117`) | `0.9315 [0.9247, 0.9385]` | `0.9774 [0.9747, 0.9801]` | `94.13 [93.74, 94.52]` | `88.71 [87.49, 89.97]` | `179.57 [166.39, 193.18]` |
+| Exp 7b: EfficientNetV2-M (384+TTA) | Single-Photo (`14,117`) | `0.9040 [0.8953, 0.9126]` | `0.9684 [0.9654, 0.9716]` | `92.29 [91.85, 92.71]` | `87.55 [86.31, 88.77]` | `222.92 [208.47, 236.53]` |
+| **Mode 1: VenoScan Base (Single-Photo, Visual)** | Single-Photo (`14,117`) | `0.9351 [0.9285, 0.9419]` | `0.9788 [0.9762, 0.9815]` | `93.92 [93.52, 94.31]` | `90.21 [89.09, 91.40]` | `175.67 [162.78, 188.43]` |
+| **Mode 2: VenoScan + Multi-Angle (Visual)** | Multi-Angle (`7,816`) | `0.9534 [0.9457, 0.9607]` | `0.9848 [0.9820, 0.9874]` | `94.88 [94.37, 95.34]` | `92.42 [91.05, 93.83]` | `146.49 [131.26, 161.85]` |
+| **Mode 3: VenoScan-Geo (Single-Photo + Country)** | Single-Photo (`14,117`) | `0.9633 [0.9578, 0.9682]` | `0.9891 [0.9874, 0.9906]` | `95.63 [95.28, 95.97]` | `92.91 [91.93, 93.91]` | `126.51 [115.67, 137.71]` |
+| **Mode 4: VenoScan-Geo + Multi-Angle (Full ER)** | Multi-Angle (`7,816`) | **`0.9773 [0.9728, 0.9814]`** | **`0.9925 [0.9906, 0.9944]`** | **`96.55 [96.11, 96.94]`** | **`94.86 [93.76, 96.01]`** | **`99.03 [85.97, 112.73]`** |
 
 | Hypothesis | Comparison (A vs. B) | Δ PR-AUC | Two-Sided *p* (PR-AUC) | Δ Cost / 1k ↓ | Two-Sided *p* (Cost) |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | **H1:** YOLO Localization | `Exp 4 (YOLO)` vs. `Exp 3 (Raw)` | `+0.0137` | **`0.0040`** | `-9.63` | `0.1938` |
 | **H2:** Dual-Head + Safe-GeM | `Exp 5 (Dual-Head)` vs. `Exp 4 (YOLO)` | **`+0.0797`** | **`0.0020`** | **`-104.34`** | **`0.0020`** |
 | **H3:** Hero Backbone vs. Baseline | `Exp 6b` vs. `Exp 2 (ResNet-50)` | **`+0.2772`** | **`0.0020`** | **`-344.41`** | **`0.0020`** |
-| **H4a:** 80/20 Ensemble vs. ConvNeXt-Base | `VenoScan (Img)` vs. `Exp 6b` | `+0.0036` | **`0.0020`** | `-3.90` | `0.1858` |
-| **H4b:** 80/20 Ensemble vs. EffNetV2-M | `VenoScan (Img)` vs. `Exp 7b` | **`+0.0312`** | **`0.0020`** | **`-47.25`** | **`0.0020`** |
-| **H5:** Bayesian Country Prior (Image) | `VenoScan-Geo (Img)` vs. `VenoScan (Img)` | **`+0.0282`** | **`0.0020`** | **`-49.16`** | **`0.0020`** |
-| **H6:** Bayesian Country Prior (Observation) | `VenoScan-Geo (Obs)` vs. `VenoScan (Obs)` | **`+0.0240`** | **`0.0020`** | **`-47.47`** | **`0.0020`** |
+| **H4a:** 80/20 Ensemble vs. ConvNeXt-Base | `Mode 1 (VenoScan Base)` vs. `Exp 6b` | `+0.0036` | **`0.0020`** | `-3.90` | `0.1858` |
+| **H4b:** 80/20 Ensemble vs. EffNetV2-M | `Mode 1 (VenoScan Base)` vs. `Exp 7b` | **`+0.0312`** | **`0.0020`** | **`-47.25`** | **`0.0020`** |
+| **H5:** Bayesian Country Prior (Single-Photo) | `Mode 3 (VenoScan-Geo)` vs. `Mode 1 (Base)` | **`+0.0282`** | **`0.0020`** | **`-49.16`** | **`0.0020`** |
+| **H6:** Bayesian Country Prior (Multi-Angle) | `Mode 4 (Geo + Multi-Angle)` vs. `Mode 2 (+ Multi-Angle)` | **`+0.0240`** | **`0.0020`** | **`-47.47`** | **`0.0020`** |
+
+![Statistical Rigor Bootstrap Forest Plot and Regional Geolocation Lift](results/figures/fig16_bootstrap_and_regional_geo_lift.png)
 
 ![ROC and Precision-Recall Curves with High-Recall Zoom](results/figures/fig2_roc_pr_curves.png)
 
@@ -475,11 +510,11 @@ During live clinical stress testing of `ConvNeXt-V2-Base`, running standard `Gra
 
 ## 12. Forensic Error Analysis & Biological Failure Modes (`gradcam.py`)
 
-Auditing the hardest blind-test mistakes (`78` missed venomous sightings out of `1,517` and `192` false alarms out of `6,299` in `VenoScan-Geo` Observation mode) demonstrates biologically structured errors rather than arbitrary noise:
+Auditing the hardest blind-test mistakes (`78` missed venomous sightings out of `1,517` and `192` false alarms out of `6,299` in **Mode 4: VenoScan-Geo + Multi-Angle**) using verdict-signed `65/35` Ensemble `LayerCAM` demonstrates biologically structured edge cases rather than arbitrary noise:
 
-* **Hardest False Negatives (Missed Venomous Snakes):** Concentrated in heavily occluded or nocturnal frames (burrowing snakes with hidden heads), extreme smartphone motion blur, and slender rear-fanged or elapid taxa photographed from a distance that visually mimic harmless colubrids.
-* **Hardest False Positives (Harmless Batesian Mimics):** Dominated by evolutionary mimics—*Lampropeltis* milksnakes, *Nerodia* watersnakes, *Heterodon* hognoses, and viper-mimicking whip snakes—that deliberately replicate triangular head-flattening or aposematic banding. Under the `5:2` clinical cost function, escalating high-fidelity mimics for hospital monitoring is the intended safety-first behavior.
-* **Geographic Disambiguation:** When a mimic and its venomous model occupy non-overlapping ranges, `VenoScan-Geo` suppresses out-of-region taxa—cutting both False Negatives (`115 → 78`, `-32.2%`) and False Positives (`285 → 192`, `-32.6%`) simultaneously.
+* **Hardest False Negatives (Missed Venomous Snakes):** Concentrated in habitat-occluded or low-contrast field frames (*Austrelaps labialis* partially hidden in ground litter, *Trimeresurus albolabris* in small/shadow clutter) and morphological convergence (*Atractaspis bibronii*, a fossorial stiletto snake whose cylindrical head closely resembles harmless burrowing *Lycophidion* wolf snakes).
+* **Nominal `MIVS = 0` Specimens Flagged as Venomous (Taxonomic, Non-MIVS & Batesian Mimics):** The highest-confidence "false positives" in **Mode 1** include upstream WHO taxonomic synonyms (*Craspedocephalus rubeus*, matched to its WHO MIVS synonym *Trimeresurus rubeus*), biologically venomous non-MIVS species (*Micrurus diutius* coral snake and *Trimeresurus sabahi* pit viper), and classic Batesian mimics (*Lampropeltis* milksnakes, *Nerodia* watersnakes, *Heterodon* hognoses). Under the `5:2` clinical cost function, escalating genuine biological venom apparatus and high-fidelity mimics for hospital monitoring is safety-aligned behavior.
+* **Geographic Disambiguation (`Mode 1 → Mode 3` & `Mode 2 → Mode 4`):** Conditioning on country priors (`β = 0.75`) suppresses out-of-range lookalikes (for example, dropping *Micrurus diutius* in Trinidad & Tobago from `0.995` to `0.111`), simultaneously cutting Multi-Angle False Negatives (`115 → 78`, `-32.2%`) and False Positives (`285 → 192`, `-32.6%`).
 
 ![Failure-Mode Analysis Grid Paired with LayerCAM](results/figures/fig11_failure_analysis_grid.png)
 

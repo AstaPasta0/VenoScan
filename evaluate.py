@@ -535,65 +535,242 @@ def compute_obs_level_eval(
     return y_bin_obs, p_obs, y_sp_obs, top1_obs, top5_obs
 
 
-# ======================= PUBLICATION-GRADE 300-DPI FIGURES (FIG 1–6) =======================
+# ======================= PUBLICATION-GRADE 300-DPI FIGURES (FIG 1-6) =======================
+
+
+def _mode_display_label(model_name: str, level: str, compact: bool = False) -> str:
+    if "VenoScan-Geo" in model_name:
+        if level == "Observation":
+            return (
+                "Mode 4: VenoScan-Geo\n+ Multi-Angle (Full ER)"
+                if compact
+                else "Mode 4: VenoScan-Geo + Multi-Angle (Full ER)"
+            )
+        return (
+            "Mode 3: VenoScan-Geo\n(Single-Photo + Country)"
+            if compact
+            else "Mode 3: VenoScan-Geo (Single-Photo + Country)"
+        )
+    if "VenoScan" in model_name:
+        if level == "Observation":
+            return (
+                "Mode 2: VenoScan\n+ Multi-Angle (Visual)"
+                if compact
+                else "Mode 2: VenoScan + Multi-Angle (Visual)"
+            )
+        return (
+            "Mode 1: VenoScan Base\n(Single-Photo, Visual)"
+            if compact
+            else "Mode 1: VenoScan Base (Single-Photo, Visual)"
+        )
+    return model_name
 
 
 def plot_learning_curves(fig_dir: Path) -> None:
-    targets = [
-        ("exp1_custom_cnn", "Exp 1: Custom CNN", PALETTE["slate"]),
-        ("exp2_resnet50", "Exp 2: ResNet-50", "#7F8C8D"),
-        ("exp3_convnextv2_tiny_raw", "Exp 3: Tiny (Raw)", PALETTE["amber"]),
-        ("exp4_convnextv2_tiny_crop", "Exp 4: Tiny (YOLO Crop)", PALETTE["blue"]),
-        ("exp5_convnextv2_tiny_dual", "Exp 5: Tiny (Dual-Head)", PALETTE["purple"]),
-        ("exp7_effnetv2_m_224", "Exp 7a: EffNetV2-M (224)", PALETTE["teal"]),
-        (
-            "exp6_convnextv2_base_224",
-            "Exp 6a: ConvNeXt-V2-Base (224)",
-            PALETTE["crimson"],
-        ),
+    single_head_specs = [
+        ("exp1_custom_cnn", "Exp 1: Custom CNN (Scratch)", PALETTE["slate"]),
+        ("exp2_resnet50", "Exp 2: ResNet-50 (Raw)", "#7F8C8D"),
+        ("exp3_convnextv2_tiny_raw", "Exp 3: CNX2-Tiny (Raw)", PALETTE["amber"]),
+        ("exp4_convnextv2_tiny_crop", "Exp 4: CNX2-Tiny (YOLO)", PALETTE["blue"]),
     ]
-    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.5))
-    ax_pr, ax_roc, ax_cost, ax_sp = axes.ravel()
+    dual_224_specs = [
+        ("exp5_convnextv2_tiny_dual", "Exp 5: CNX2-Tiny (Dual 224)", PALETTE["purple"]),
+        ("exp7_effnetv2_m_224", "Exp 7a: EffNetV2-M (224)", PALETTE["teal"]),
+        ("exp6_convnextv2_base_224", "Exp 6a: CNX2-Base (224)", PALETTE["crimson"]),
+    ]
+    dual_384_specs = [
+        ("exp6_convnextv2_base_384", "Exp 6b: CNX2-Base (384)", PALETTE["crimson"]),
+        ("exp7_effnetv2_m_384", "Exp 7b: EffNetV2-M (384)", PALETTE["teal"]),
+    ]
 
-    for exp_name, label, color in targets:
+    fig, axes = plt.subplots(2, 3, figsize=(18.4, 10.6))
+    ax_l1, ax_l2, ax_pr, ax_roc, ax_cost, ax_sp = axes.ravel()
+
+    # Panel A: Single-Head Binary BCE Loss (Exp 1-4)
+    for exp_name, label, color in single_head_specs:
         hist_path = config.CHECKPOINTS_DIR / exp_name / "history.csv"
         if not hist_path.exists():
             continue
         hdf = pd.read_csv(hist_path)
-        lw = 2.6 if "base" in exp_name else 1.9
+        best_row = hdf.loc[hdf["val_pr_auc"].idxmax()]
+        ax_l1.plot(
+            hdf["epoch"],
+            hdf["train_loss"],
+            linestyle="--",
+            linewidth=1.5,
+            alpha=0.65,
+            color=color,
+        )
+        ax_l1.plot(
+            hdf["epoch"],
+            hdf["val_loss"],
+            marker="o",
+            markersize=3.4,
+            linewidth=2.1,
+            color=color,
+            label=f"{label} (Val {best_row['val_loss']:.3f})",
+        )
+        ax_l1.plot(
+            best_row["epoch"],
+            best_row["val_loss"],
+            marker="*",
+            markersize=9.0,
+            color=color,
+            markeredgecolor="#111111",
+            markeredgewidth=0.5,
+            zorder=6,
+        )
+
+    ax_l1.plot([], [], linestyle="-", linewidth=2.0, color="#333333", label="Solid = Val Loss (\u2605 best.pt)")
+    ax_l1.plot([], [], linestyle="--", linewidth=1.6, color="#666666", label="Dashed = Train Loss")
+    ax_l1.set_title("A. Single-Head Binary BCE Loss (Exp 1\u20134)")
+    ax_l1.set_xlabel("Epoch")
+    ax_l1.set_ylabel("Binary Cross-Entropy Loss (Native Scale)")
+    ax_l1.set_ylim(0.08, 0.56)
+    ax_l1.grid(True, linestyle=":", alpha=0.55)
+    ax_l1.legend(fontsize=7.6, loc="lower left", ncol=1)
+
+    # Panel B: Dual-Head ClinicalDualHeadLoss (Exp 5-7 + 384px 4-Epoch Polish)
+    ax_l2.axvspan(16.5, 20.5, color="#ECFDF5", alpha=0.70, zorder=0)
+    ax_l2.axvline(16.5, color="#047857", linestyle=":", linewidth=1.2, alpha=0.8)
+    ax_l2.text(
+        18.5,
+        3.16,
+        "384px Polish\n(4 Epochs)",
+        ha="center",
+        va="top",
+        fontsize=7.8,
+        fontweight="bold",
+        color="#047857",
+        bbox=dict(boxstyle="round,pad=0.18", facecolor="white", edgecolor="#047857", lw=0.8),
+        zorder=5,
+    )
+
+    for exp_name, label, color in dual_224_specs:
+        hist_path = config.CHECKPOINTS_DIR / exp_name / "history.csv"
+        if not hist_path.exists():
+            continue
+        hdf = pd.read_csv(hist_path)
+        best_row = hdf.loc[hdf["val_pr_auc"].idxmax()]
+        lw = 2.4 if "base" in exp_name else 1.9
+        ax_l2.plot(
+            hdf["epoch"],
+            hdf["train_loss"],
+            linestyle="--",
+            linewidth=1.5,
+            alpha=0.62,
+            color=color,
+        )
+        ax_l2.plot(
+            hdf["epoch"],
+            hdf["val_loss"],
+            marker="o",
+            markersize=3.4,
+            linewidth=lw,
+            color=color,
+            label=f"{label} (Val {best_row['val_loss']:.2f})",
+        )
+        ax_l2.plot(
+            best_row["epoch"],
+            best_row["val_loss"],
+            marker="*",
+            markersize=9.0,
+            color=color,
+            markeredgecolor="#111111",
+            markeredgewidth=0.5,
+            zorder=6,
+        )
+
+    for exp384, lbl384, col384 in dual_384_specs:
+        h384 = config.CHECKPOINTS_DIR / exp384 / "history.csv"
+        if not h384.exists():
+            continue
+        d3 = pd.read_csv(h384)
+        x384 = d3["epoch"] + 16.0
+        best_row = d3.loc[d3["val_pr_auc"].idxmax()]
+        ax_l2.plot(
+            x384,
+            d3["train_loss"],
+            linestyle="--",
+            linewidth=1.6,
+            alpha=0.75,
+            color=col384,
+        )
+        ax_l2.plot(
+            x384,
+            d3["val_loss"],
+            marker="D",
+            markersize=4.2,
+            linewidth=2.3,
+            color=col384,
+            label=f"{lbl384} (Val {best_row['val_loss']:.2f})",
+        )
+        ax_l2.plot(
+            best_row["epoch"] + 16.0,
+            best_row["val_loss"],
+            marker="*",
+            markersize=9.5,
+            color=col384,
+            markeredgecolor="#111111",
+            markeredgewidth=0.6,
+            zorder=7,
+        )
+
+    ax_l2.plot([], [], linestyle="-", linewidth=2.0, color="#333333", label="Solid = Val | Dashed = Train")
+    ax_l2.set_title("B. Dual-Head ClinicalDualHeadLoss (Exp 5\u20137)")
+    ax_l2.set_xlabel("Stage-2 Epoch (1\u201316)  \u2192  Stage-3 384px Polish (P1\u2013P4)")
+    ax_l2.set_ylabel("Multi-Task Clinical Loss (Native Scale)")
+    ax_l2.set_xlim(0.5, 20.6)
+    ax_l2.set_ylim(0.75, 3.28)
+    ax_l2.set_xticks([2, 4, 6, 8, 10, 12, 14, 16, 17, 20])
+    ax_l2.set_xticklabels(["2", "4", "6", "8", "10", "12", "14", "16", "P1", "P4"])
+    ax_l2.grid(True, linestyle=":", alpha=0.55)
+    ax_l2.legend(fontsize=7.3, loc="lower left", ncol=1)
+
+    # Panels C-F: Validation PR-AUC, ROC-AUC, Cost/1k, and 1,784-Species Top-1
+    stage2_targets = single_head_specs + dual_224_specs
+    for exp_name, label, color in stage2_targets:
+        hist_path = config.CHECKPOINTS_DIR / exp_name / "history.csv"
+        if not hist_path.exists():
+            continue
+        hdf = pd.read_csv(hist_path)
+        lw = 2.5 if "base" in exp_name else 1.85
+        short_lbl = label.split(" (")[0] + (
+            " (YOLO)" if "crop" in exp_name else (" (Dual)" if "tiny_dual" in exp_name else "")
+        )
         ax_pr.plot(
             hdf["epoch"],
             hdf["val_pr_auc"],
             marker="o",
-            markersize=3.5,
+            markersize=3.3,
             linewidth=lw,
             color=color,
-            label=label,
+            label=short_lbl,
         )
         ax_roc.plot(
             hdf["epoch"],
             hdf["val_roc_auc"],
             marker="o",
-            markersize=3.5,
+            markersize=3.3,
             linewidth=lw,
             color=color,
-            label=label,
+            label=short_lbl,
         )
         ax_cost.plot(
             hdf["epoch"],
             hdf["val_cost_per_1k"],
             marker="o",
-            markersize=3.5,
+            markersize=3.3,
             linewidth=lw,
             color=color,
-            label=label,
+            label=short_lbl,
         )
         if "val_sp_top1" in hdf.columns and hdf["val_sp_top1"].max() > 0:
             ax_sp.plot(
                 hdf["epoch"],
                 hdf["val_sp_top1"] * 100.0,
                 marker="s",
-                markersize=4,
+                markersize=3.8,
                 linewidth=lw,
                 color=color,
                 label=label,
@@ -611,93 +788,99 @@ def plot_learning_curves(fig_dir: Path) -> None:
                 best_row["val_pr_auc"],
                 color=col384,
                 linestyle="--",
-                linewidth=1.4,
-                alpha=0.85,
+                linewidth=1.6,
+                alpha=0.88,
                 label=f"{lbl384} ({best_row['val_pr_auc']:.4f})",
             )
             ax_roc.axhline(
                 best_row["val_roc_auc"],
                 color=col384,
                 linestyle="--",
-                linewidth=1.4,
-                alpha=0.85,
+                linewidth=1.6,
+                alpha=0.88,
+                label=f"{lbl384} ({best_row['val_roc_auc']:.4f})",
             )
             ax_cost.axhline(
                 best_row["val_cost_per_1k"],
                 color=col384,
                 linestyle="--",
-                linewidth=1.4,
-                alpha=0.85,
+                linewidth=1.6,
+                alpha=0.88,
+                label=f"{lbl384} ({best_row['val_cost_per_1k']:.1f})",
             )
             ax_sp.axhline(
                 best_row["val_sp_top1"] * 100.0,
                 color=col384,
                 linestyle="--",
-                linewidth=1.4,
-                alpha=0.85,
-                label=f"{lbl384} ({best_row['val_sp_top1']*100:.1f}%)",
+                linewidth=1.6,
+                alpha=0.88,
+                label=f"{lbl384} ({best_row['val_sp_top1'] * 100.0:.1f}%)",
             )
 
-    ax_pr.set_title("A. Validation PR-AUC Convergence")
+    ax_pr.set_title("C. Validation PR-AUC Convergence")
     ax_pr.set_xlabel("Epoch")
     ax_pr.set_ylabel("PR-AUC (Average Precision)")
     ax_pr.grid(True, linestyle=":", alpha=0.55)
-    ax_pr.legend(fontsize=8, loc="lower right")
+    ax_pr.legend(fontsize=7.3, loc="lower right")
 
-    ax_roc.set_title("B. Validation ROC-AUC Convergence")
+    ax_roc.set_title("D. Validation ROC-AUC Convergence")
     ax_roc.set_xlabel("Epoch")
     ax_roc.set_ylabel("ROC-AUC")
     ax_roc.grid(True, linestyle=":", alpha=0.55)
+    ax_roc.legend(fontsize=7.3, loc="lower right")
 
-    ax_cost.set_title("C. Uncalibrated Clinical Cost / 1,000 Patients")
+    ax_cost.set_title("E. Uncalibrated Validation Clinical Cost / 1k")
     ax_cost.set_xlabel("Epoch")
-    ax_cost.set_ylabel("Cost (5·FN + 2·FP) per 1k [Lower is Better]")
+    ax_cost.set_ylabel("Cost (5\u00b7FN + 2\u00b7FP) per 1k [Lower is Better]")
     ax_cost.grid(True, linestyle=":", alpha=0.55)
+    ax_cost.legend(fontsize=7.3, loc="upper right")
 
-    ax_sp.set_title("D. 1,784-Species Top-1 Accuracy (Dual-Head Models)")
+    ax_sp.set_title("F. Validation 1,784-Species Top-1 Accuracy (%)")
     ax_sp.set_xlabel("Epoch")
     ax_sp.set_ylabel("Top-1 Species Accuracy (%)")
+    ax_sp.set_ylim(24, 63)
     ax_sp.grid(True, linestyle=":", alpha=0.55)
-    ax_sp.legend(fontsize=8, loc="lower right")
+    ax_sp.legend(fontsize=7.6, loc="lower right")
 
     fig.suptitle(
-        "VenoScan Backbone Training Dynamics Across All Pure-CNN Experiments (Validation Split, n = 22,021)",
-        fontsize=13.5,
+        "VenoScan Pure-CNN Training Dynamics: Train/Val Loss & Metric Convergence Across All 9 Runs (Validation Split, n = 22,021)",
+        fontsize=13.8,
         fontweight="bold",
-        y=0.995,
+        y=0.992,
     )
-    plt.tight_layout(rect=[0, 0, 1, 0.97])
+    plt.tight_layout(rect=[0, 0, 1, 0.965])
     plt.savefig(fig_dir / "fig1_learning_curves.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
 def plot_roc_pr_curves(
-    y_test: np.ndarray,
-    curves_list: list[tuple[str, np.ndarray, str, str]],
+    y_test_ref: np.ndarray,
+    curves_list: list[tuple[str, np.ndarray, np.ndarray, float, str, str, float]],
     fig_dir: Path,
 ) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(15.0, 7.2))
+    fig, axes = plt.subplots(1, 2, figsize=(15.6, 8.0))
     ax_roc, ax_pr = axes
 
-    # Spacious High-Recall Zoom inset in open lower-right area (zero legend overlap)
     axins = ax_roc.inset_axes([0.36, 0.09, 0.60, 0.56])
 
     legend_handles = []
     legend_labels = []
 
-    for label, probs, color, ls in curves_list:
-        fpr, tpr, _ = roc_curve(y_test, probs)
-        roc_val = roc_auc_score(y_test, probs)
-        lw = 2.6 if "VenoScan" in label else 1.8
+    for label, y_true, probs, tau_star, color, ls, lw in curves_list:
+        fpr, tpr, _ = roc_curve(y_true, probs)
+        roc_val = roc_auc_score(y_true, probs)
         (line,) = ax_roc.plot(fpr, tpr, linestyle=ls, linewidth=lw, color=color)
         axins.plot(fpr, tpr, linestyle=ls, linewidth=lw, color=color)
 
-        prec, rec, _ = precision_recall_curve(y_test, probs)
-        pr_val = average_precision_score(y_test, probs)
+        prec, rec, _ = precision_recall_curve(y_true, probs)
+        pr_val = average_precision_score(y_true, probs)
         ax_pr.plot(rec, prec, linestyle=ls, linewidth=lw, color=color)
 
+        acc_val = accuracy_score(y_true, (probs >= tau_star).astype(int)) * 100.0
         legend_handles.append(line)
-        legend_labels.append(f"{label}  [AUC = {roc_val:.4f} | AP = {pr_val:.4f}]")
+        legend_labels.append(
+            f"{label}  [AUC={roc_val:.4f} | AP={pr_val:.4f} | Acc={acc_val:.1f}%]"
+        )
 
     ax_roc.plot([0, 1], [0, 1], color="#AAAAAA", linestyle=":", linewidth=1.2)
     ax_roc.set_title("A. Receiver Operating Characteristic (Blind Test Set)", pad=10)
@@ -710,7 +893,9 @@ def plot_roc_pr_curves(
     axins.set_xlim(0.0, 0.16)
     axins.set_ylim(0.78, 1.005)
     axins.grid(True, linestyle=":", alpha=0.5)
-    axins.set_title("High-Recall Zoom (FPR 0.00\u20130.16)", fontsize=8.8, fontweight="bold", pad=5)
+    axins.set_title(
+        "High-Recall Zoom (FPR 0.00\u20130.16)", fontsize=8.8, fontweight="bold", pad=5
+    )
     axins.tick_params(labelsize=8.0)
     for spine in axins.spines.values():
         spine.set_visible(True)
@@ -718,17 +903,19 @@ def plot_roc_pr_curves(
         spine.set_linewidth(0.9)
     ax_roc.indicate_inset_zoom(axins, edgecolor="#888888", alpha=0.65)
 
-    base_rate = float(y_test.mean())
+    base_rate = float(y_test_ref.mean())
     ax_pr.axhline(base_rate, color="#999999", linestyle=":", linewidth=1.3)
     ax_pr.text(
         0.02,
         base_rate + 0.018,
-        f"No-Skill Baseline (Prevalence = {base_rate:.3f})",
+        f"No-Skill Baseline (Image Prevalence = {base_rate:.3f})",
         fontsize=8.3,
         color="#666666",
         style="italic",
     )
-    ax_pr.set_title("B. Precision\u2013Recall Curve (Blind Test Set, 18.4% Venomous)", pad=10)
+    ax_pr.set_title(
+        "B. Precision\u2013Recall Curve (Single-Photo & Multi-Angle Modes)", pad=10
+    )
     ax_pr.set_xlabel("Venomous Recall (Sensitivity)")
     ax_pr.set_ylabel("Precision (Positive Predictive Value)")
     ax_pr.set_xlim(-0.02, 1.02)
@@ -736,35 +923,34 @@ def plot_roc_pr_curves(
     ax_pr.grid(True, linestyle=":", alpha=0.55)
 
     fig.suptitle(
-        "Discrimination Performance Across Ablation Stages & VenoScan (Official Blind Test Split, n = 14,117)",
-        fontsize=13.8,
+        "Discrimination Performance Across Ablation Stages & All 4 VenoScan Modes (Blind Test: n = 14,117 Images / 7,816 Sightings)",
+        fontsize=13.4,
         fontweight="bold",
         y=0.985,
     )
-    fig.subplots_adjust(left=0.06, right=0.98, top=0.90, bottom=0.25, wspace=0.18)
+    fig.subplots_adjust(left=0.06, right=0.98, top=0.90, bottom=0.29, wspace=0.18)
 
     fig.legend(
         legend_handles,
         legend_labels,
         loc="lower center",
-        bbox_to_anchor=(0.5, 0.015),
+        bbox_to_anchor=(0.5, 0.012),
         ncol=2,
-        fontsize=8.6,
+        fontsize=8.2,
         frameon=True,
         facecolor="#FAFAFA",
         edgecolor="#CCCCCC",
-        columnspacing=1.8,
-        handlelength=2.4,
+        columnspacing=1.6,
+        handlelength=2.3,
     )
     plt.savefig(fig_dir / "fig2_roc_pr_curves.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
 
-
 def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(15.5, 6.6), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(16.2, 7.4), sharey=True)
     labels = [
-        f"{r.Model} [{r.Level}]" if "VenoScan" in r.Model else r.Model
+        _mode_display_label(r.Model, r.Level, compact=False)
         for r in summary_df.itertuples()
     ]
     y_pos = np.arange(len(labels))
@@ -774,11 +960,15 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
             return PALETTE["slate"]
         if "Tiny" in name:
             return PALETTE["blue"]
-        if "Base" in name or "EfficientNet" in name:
+        if "Exp 6" in name or "Exp 7" in name:
             return PALETTE["teal"]
-        if "VenoScan-Geo" in name:
-            return PALETTE["crimson"]
-        return PALETTE["green"]
+        if "Mode 4" in name:
+            return "#B91C1C"
+        if "Mode 3" in name:
+            return "#EA580C"
+        if "Mode 2" in name:
+            return "#047857"
+        return "#10B981"
 
     colors = [row_color(lbl) for lbl in labels]
 
@@ -788,7 +978,7 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
         summary_df["PR-AUC"],
         height=h,
         color=colors,
-        alpha=0.92,
+        alpha=0.93,
         edgecolor="white",
         label="PR-AUC (Primary)",
     )
@@ -797,19 +987,19 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
         summary_df["ROC-AUC"],
         height=h,
         color=colors,
-        alpha=0.45,
+        alpha=0.42,
         edgecolor="#333333",
         linewidth=0.6,
         label="ROC-AUC",
     )
     axes[0].set_yticks(y_pos)
-    axes[0].set_yticklabels(labels, fontsize=8.8)
+    axes[0].set_yticklabels(labels, fontsize=8.9, fontweight="bold")
     axes[0].invert_yaxis()
     axes[0].set_xlim(0, 1.18)
     axes[0].set_xlabel("Score (Higher is Better)")
     axes[0].set_title("A. Discrimination Staircase (PR-AUC & ROC-AUC)")
     axes[0].grid(True, axis="x", linestyle=":", alpha=0.55)
-    axes[0].legend(loc="upper right", fontsize=8.5)
+    axes[0].legend(loc="upper right", fontsize=8.6)
     for bar, val in zip(b1, summary_df["PR-AUC"]):
         axes[0].text(
             val + 0.012,
@@ -829,10 +1019,10 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
         edgecolor="white",
     )
     axes[1].set_xlabel(
-        "Clinical Cost per 1,000 Patients (5·FN + 2·FP) — Lower is Better"
+        "Clinical Cost per 1,000 Patients (5\u00b7FN + 2\u00b7FP) \u2014 Lower is Better"
     )
     axes[1].set_title("B. Calibrated Clinical Envenomation Triage Cost")
-    axes[1].set_xlim(0, summary_df["Cost/1k"].max() * 1.20)
+    axes[1].set_xlim(0, summary_df["Cost/1k"].max() * 1.24)
     axes[1].grid(True, axis="x", linestyle=":", alpha=0.55)
     for bar, val, rec in zip(b3, summary_df["Cost/1k"], summary_df["Recall%"]):
         axes[1].text(
@@ -845,10 +1035,10 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
         )
 
     fig.suptitle(
-        "Controlled Ablation Study: From Scratch CNN to VenoScan & VenoScan-Geo (Blind Test Split)",
-        fontsize=13.5,
+        "Controlled Ablation Study: From Scratch CNN to All 4 VenoScan Deployment Modes (Blind Test Split)",
+        fontsize=13.6,
         fontweight="bold",
-        y=1.01,
+        y=1.005,
     )
     plt.tight_layout()
     plt.savefig(fig_dir / "fig3_ablation_progression.png", dpi=300, bbox_inches="tight")
@@ -858,37 +1048,48 @@ def plot_ablation_progression(summary_df: pd.DataFrame, fig_dir: Path) -> None:
 def plot_calibration_and_threshold(
     y_test: np.ndarray,
     raw_probs: np.ndarray,
-    cal_probs: np.ndarray,
-    tau_star: float,
+    cal_vis_probs: np.ndarray,
+    tau_vis: float,
+    cal_geo_probs: np.ndarray,
+    tau_geo: float,
+    y_obs_geo: np.ndarray,
+    p_obs_geo: np.ndarray,
+    tau_obs_geo: float,
     fig_dir: Path,
 ) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(14.0, 5.6))
+    fig, axes = plt.subplots(1, 2, figsize=(15.4, 5.9))
     ax_rel, ax_thr = axes
 
     bins = np.linspace(0.0, 1.0, 16)
     for name, probs, color, style in [
         (
-            f"Uncalibrated Fusion (ECE = {compute_ece(y_test, raw_probs):.4f})",
+            f"Uncalibrated Visual Fusion (ECE = {compute_ece(y_test, raw_probs):.4f})",
             raw_probs,
             PALETTE["amber"],
             "o--",
         ),
         (
-            f"Calibrated VenoScan (ECE = {compute_ece(y_test, cal_probs):.4f})",
-            cal_probs,
+            f"Mode 1: VenoScan Base (ECE = {compute_ece(y_test, cal_vis_probs):.4f})",
+            cal_vis_probs,
             PALETTE["blue"],
             "s-",
+        ),
+        (
+            f"Mode 3: VenoScan-Geo (ECE = {compute_ece(y_test, cal_geo_probs):.4f})",
+            cal_geo_probs,
+            PALETTE["crimson"],
+            "^-",
         ),
     ]:
         confs, accs = [], []
         for i in range(len(bins) - 1):
             lo, hi = bins[i], bins[i + 1]
             m = (probs >= lo) & (probs <= hi if i == len(bins) - 2 else probs < hi)
-            if m.sum() >= 15:
+            if m.sum() >= 5:
                 confs.append(probs[m].mean())
                 accs.append(y_test[m].mean())
         ax_rel.plot(
-            confs, accs, style, color=color, linewidth=2.2, markersize=6, label=name
+            confs, accs, style, color=color, linewidth=2.2, markersize=5.8, label=name
         )
 
     ax_rel.plot(
@@ -899,84 +1100,110 @@ def plot_calibration_and_threshold(
         linewidth=1.4,
         label="Perfect Calibration",
     )
-    ax_rel.set_title("A. Probability Calibration Reliability Diagram (Test)")
+    ax_rel.set_xlim(-0.02, 1.02)
+    ax_rel.set_ylim(-0.02, 1.03)
+    ax_rel.set_title("A. Dual-Head Platt Reliability Diagram (Blind Test, n = 14,117)")
     ax_rel.set_xlabel("Mean Predicted Venomous Probability")
     ax_rel.set_ylabel("Observed Venomous Frequency")
     ax_rel.grid(True, linestyle=":", alpha=0.55)
-    ax_rel.legend(loc="upper left", fontsize=8.5)
+    ax_rel.legend(loc="upper left", fontsize=8.3)
 
-    taus = np.linspace(0.05, 0.90, 86)
-    costs, recalls, specs = [], [], []
-    for t in taus:
-        preds = (cal_probs >= t).astype(int)
-        tn, fp, fn, tp = confusion_matrix(y_test, preds, labels=[0, 1]).ravel()
-        costs.append(1000.0 * (config.FN_COST * fn + config.FP_COST * fp) / len(y_test))
-        recalls.append(100.0 * tp / max(1, tp + fn))
-        specs.append(100.0 * tn / max(1, tn + fp))
+    taus = np.linspace(0.05, 0.90, 171)
+
+    def sweep_cost(yt: np.ndarray, pr: np.ndarray) -> np.ndarray:
+        y1 = yt == 1
+        y0 = ~y1
+        n = len(yt)
+        out = np.empty(len(taus), dtype=np.float64)
+        for idx, t in enumerate(taus):
+            p1 = pr >= t
+            fn = int(np.sum(y1 & ~p1))
+            fp = int(np.sum(y0 & p1))
+            out[idx] = 1000.0 * (config.FN_COST * fn + config.FP_COST * fp) / n
+        return out
+
+    c_m1 = sweep_cost(y_test, cal_vis_probs)
+    c_m3 = sweep_cost(y_test, cal_geo_probs)
+    c_m4 = sweep_cost(y_obs_geo, p_obs_geo)
 
     ax_thr.plot(
         taus,
-        costs,
+        c_m1,
+        color=PALETTE["blue"],
+        linewidth=2.3,
+        label="Mode 1: VenoScan Base (175.7 at \u03c4*=0.255)",
+    )
+    ax_thr.plot(
+        taus,
+        c_m3,
+        color="#EA580C",
+        linewidth=2.4,
+        label="Mode 3: VenoScan-Geo (126.5 at \u03c4*=0.280)",
+    )
+    ax_thr.plot(
+        taus,
+        c_m4,
         color=PALETTE["crimson"],
-        linewidth=2.5,
-        label="Clinical Cost / 1k (5·FN + 2·FP)",
+        linewidth=2.7,
+        label="Mode 4: VenoScan-Geo + Multi-Angle (99.0 at \u03c4*=0.290)",
+    )
+
+    for tau_pt, y_arr, p_arr, col_pt in [
+        (tau_vis, y_test, cal_vis_probs, PALETTE["blue"]),
+        (tau_geo, y_test, cal_geo_probs, "#EA580C"),
+        (tau_obs_geo, y_obs_geo, p_obs_geo, PALETTE["crimson"]),
+    ]:
+        pr_b = p_arr >= tau_pt
+        fn_b = int(np.sum((y_arr == 1) & ~pr_b))
+        fp_b = int(np.sum((y_arr == 0) & pr_b))
+        c_pt = 1000.0 * (config.FN_COST * fn_b + config.FP_COST * fp_b) / len(y_arr)
+        ax_thr.plot(
+            tau_pt,
+            c_pt,
+            marker="o",
+            markersize=6.8,
+            color=col_pt,
+            markeredgecolor="white",
+            markeredgewidth=1.0,
+            zorder=7,
+        )
+
+    ax_thr.axvspan(0.255, 0.290, color="#DBEAFE", alpha=0.55, zorder=0)
+    ax_thr.axvline(
+        2.0 / 7.0,
+        color="#047857",
+        linestyle="--",
+        linewidth=2.0,
+        label="Theoretical Bayes \u03c4_Bayes = 2/7 (0.286)",
     )
     ax_thr.axvline(
-        tau_star,
+        tau_geo,
         color=PALETTE["navy"],
-        linestyle="--",
-        linewidth=1.8,
-        label=f"Val-Frozen $\\tau^*$ = {tau_star:.3f}",
+        linestyle=":",
+        linewidth=1.7,
+        label="Val-Frozen \u03c4* Band (0.255\u20130.290)",
     )
     ax_thr.axvline(
         0.50,
-        color="#888888",
-        linestyle=":",
-        linewidth=1.4,
-        label="Default Cutoff ($\\tau$ = 0.50)",
-    )
-    ax_thr.set_title("B. Clinical Decision Threshold Analysis (Test Set)")
-    ax_thr.set_xlabel("Decision Threshold ($\\tau$)")
-    ax_thr.set_ylabel(
-        "Clinical Cost / 1,000 Patients [Lower is Better]", color=PALETTE["crimson"]
-    )
-    ax_thr.tick_params(axis="y", labelcolor=PALETTE["crimson"])
-    ax_thr.grid(True, linestyle=":", alpha=0.55)
-
-    ax_r = ax_thr.twinx()
-    ax_r.spines["right"].set_visible(True)
-    ax_r.plot(
-        taus,
-        recalls,
-        color=PALETTE["teal"],
-        linewidth=2.0,
+        color="#64748B",
         linestyle="-.",
-        label="Venomous Recall (%)",
+        linewidth=1.5,
+        label="Naive Default Cutoff (\u03c4 = 0.50)",
     )
-    ax_r.plot(
-        taus,
-        specs,
-        color=PALETTE["slate"],
-        linewidth=1.6,
-        linestyle="--",
-        alpha=0.75,
-        label="Harmless Specificity (%)",
-    )
-    ax_r.set_ylabel("Sensitivity / Specificity (%)", color=PALETTE["teal"])
-    ax_r.set_ylim(50, 102)
-    ax_r.tick_params(axis="y", labelcolor=PALETTE["teal"])
 
-    lines1, labels1 = ax_thr.get_legend_handles_labels()
-    lines2, labels2 = ax_r.get_legend_handles_labels()
-    ax_thr.legend(
-        lines1 + lines2, labels1 + labels2, loc="upper center", fontsize=7.8, ncol=2
-    )
+    ax_thr.set_xlim(0.04, 0.91)
+    ax_thr.set_ylim(75, 560)
+    ax_thr.set_title("B. Asymmetric Clinical Cost Sweep (5\u00b7FN + 2\u00b7FP)")
+    ax_thr.set_xlabel("Clinical Decision Threshold (\u03c4)")
+    ax_thr.set_ylabel("Clinical Cost / 1,000 Encounters [Lower is Better]")
+    ax_thr.grid(True, linestyle=":", alpha=0.55)
+    ax_thr.legend(loc="upper right", fontsize=7.7, ncol=1)
 
     fig.suptitle(
-        "Clinical Risk Calibration & Asymmetric Cost Operating Point (VenoScan 80/20 Visual Ensemble)",
+        "Clinical Risk Calibration (5.67\u00d7 ECE Reduction) & Bayes-Optimal Operating Threshold Verification",
         fontsize=13.5,
         fontweight="bold",
-        y=1.01,
+        y=1.005,
     )
     plt.tight_layout()
     plt.savefig(
@@ -988,26 +1215,31 @@ def plot_calibration_and_threshold(
 def plot_confusion_matrices(
     panels: list[tuple[str, np.ndarray, np.ndarray, float]], fig_dir: Path
 ) -> None:
-    fig, axes = plt.subplots(1, len(panels), figsize=(5.2 * len(panels), 4.8))
-    if len(panels) == 1:
-        axes = [axes]
+    fig, axes = plt.subplots(
+        2, 2, figsize=(12.6, 9.8), gridspec_kw={"wspace": 0.26, "hspace": 0.34}
+    )
 
-    for ax, (title, y_true, probs, tau) in zip(axes, panels):
+    for ax, (title, y_true, probs, tau) in zip(axes.flat, panels):
         preds = (probs >= tau).astype(int)
         cm = confusion_matrix(y_true, preds, labels=[0, 1])
         cm_pct = cm / cm.sum(axis=1, keepdims=True) * 100.0
         fn, fp = cm[1, 0], cm[0, 1]
+        acc = accuracy_score(y_true, preds) * 100.0
         cost_1k = 1000.0 * (config.FN_COST * fn + config.FP_COST * fp) / len(y_true)
 
         im = ax.imshow(cm_pct, cmap="Blues", vmin=0, vmax=100)
         for s in ax.spines.values():
             s.set_visible(True)
+            s.set_edgecolor("#475569")
         ax.set_xticks([0, 1])
         ax.set_yticks([0, 1])
-        ax.set_xticklabels(["Pred\nHarmless", "Pred\nVenomous"], fontsize=9.5)
-        ax.set_yticklabels(["True\nHarmless", "True\nVenomous"], fontsize=9.5)
+        ax.set_xticklabels(["Pred\nHarmless", "Pred\nVenomous"], fontsize=9.6, fontweight="bold")
+        ax.set_yticklabels(["True\nHarmless", "True\nVenomous"], fontsize=9.6, fontweight="bold")
         ax.set_title(
-            f"{title}\n$\\tau^*$={tau:.3f} | Cost/1k={cost_1k:.1f}", fontsize=10.5
+            f"{title}\n\u03c4*={tau:.3f} | n={len(y_true):,} | Acc={acc:.2f}% | Cost/1k={cost_1k:.2f}",
+            fontsize=10.1,
+            fontweight="bold",
+            pad=8,
         )
 
         for r in range(2):
@@ -1021,18 +1253,18 @@ def plot_confusion_matrices(
                     ha="center",
                     va="center",
                     color=color,
-                    fontsize=11,
+                    fontsize=12.0,
                     fontweight="bold",
                 )
         fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
 
     fig.suptitle(
-        "Test Set Confusion Matrices: Baseline vs. VenoScan vs. VenoScan-Geo (Observation Level)",
-        fontsize=13.5,
+        "2\u00d72 Factorial Blind-Test Confusion Matrices Across All 4 VenoScan Deployment Modes\n"
+        "(Reference Baseline Exp 2 ResNet-50: Acc 83.23% | Recall 65.82% [887 FN, 34.2% Missed] | Cost/1k = 523.98)",
+        fontsize=12.8,
         fontweight="bold",
-        y=1.02,
+        y=0.985,
     )
-    plt.tight_layout()
     plt.savefig(fig_dir / "fig5_confusion_matrices.png", dpi=300, bbox_inches="tight")
     plt.close(fig)
 
@@ -1044,19 +1276,31 @@ def plot_species_and_summary(summary_df: pd.DataFrame, fig_dir: Path) -> None:
     sp_df["SpTop1%"] = sp_df["SpTop1%"].astype(float)
     sp_df["SpTop5%"] = sp_df["SpTop5%"].astype(float)
 
-    fig, ax = plt.subplots(figsize=(13.0, 5.5))
-    labels = [
-        f"{r.Model.replace('Exp ', '').replace('ConvNeXt-V2-', 'CNX2-').replace('EfficientNetV2-', 'EffV2-').replace(' (80/20 Visual Ensemble)', '').replace(' (Ensemble + Country)', '')}\n({r.Level})"
-        for r in sp_df.itertuples()
-    ]
-    x = np.arange(len(labels))
-    w = 0.36
+    fig, ax = plt.subplots(figsize=(15.0, 6.2))
+    labels = []
+    for r in sp_df.itertuples():
+        if "VenoScan" in r.Model:
+            labels.append(_mode_display_label(r.Model, r.Level, compact=True))
+        else:
+            short_m = (
+                r.Model.replace("ConvNeXt-V2-", "CNX2-")
+                .replace("EfficientNetV2-", "EffV2-")
+                .replace(" (Dual-Head + GeM)", "\n(Dual+GeM)")
+                .replace(" (224px)", "\n(224px)")
+                .replace(" (384px + TTA)", "\n(384+TTA)")
+            )
+            labels.append(short_m)
 
+    x = np.arange(len(labels))
+    w = 0.37
+
+    ax.axvspan(4.5, 8.5, color="#ECFDF5", alpha=0.65, zorder=0)
     b1 = ax.bar(
         x - w / 2,
         sp_df["SpTop1%"],
         width=w,
         color=PALETTE["navy"],
+        alpha=0.94,
         label="1,784-Species Top-1 Accuracy (%)",
     )
     b2 = ax.bar(
@@ -1064,19 +1308,33 @@ def plot_species_and_summary(summary_df: pd.DataFrame, fig_dir: Path) -> None:
         sp_df["SpTop5%"],
         width=w,
         color=PALETTE["teal"],
-        alpha=0.88,
+        alpha=0.90,
         label="1,784-Species Top-5 Accuracy (%)",
     )
 
+    ax.text(
+        6.5,
+        103.0,
+        "4 VenoScan Modes: +17.9 pp Top-1 Lift (58.5% \u2192 76.4% Top-1; 92.7% Top-5)",
+        ha="center",
+        va="center",
+        fontsize=9.1,
+        fontweight="bold",
+        color="#047857",
+        bbox=dict(
+            boxstyle="round,pad=0.25", facecolor="white", edgecolor="#047857", lw=0.95
+        ),
+    )
+
     ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8.4, rotation=15, ha="right")
-    ax.set_ylim(0, 108)
+    ax.set_xticklabels(labels, fontsize=8.5, fontweight="bold", rotation=12, ha="right")
+    ax.set_ylim(0, 111)
     ax.set_ylabel("Fine-Grained Species Accuracy (%)")
     ax.set_title(
-        "Auxiliary 1,784-Species Identification Progression on Blind Test Set (Single Backbones → VenoScan → VenoScan-Geo)"
+        "Auxiliary 1,784-Species Identification Progression: Single Backbones \u2192 Mode 1\u2013Mode 4 (Blind Test)"
     )
     ax.grid(True, axis="y", linestyle=":", alpha=0.55)
-    ax.legend(loc="upper left", fontsize=9.5)
+    ax.legend(loc="upper left", fontsize=9.3)
 
     for bar in b1:
         val = bar.get_height()
@@ -1086,8 +1344,9 @@ def plot_species_and_summary(summary_df: pd.DataFrame, fig_dir: Path) -> None:
             f"{val:.1f}%",
             ha="center",
             va="bottom",
-            fontsize=8,
+            fontsize=8.1,
             fontweight="bold",
+            color=PALETTE["navy"],
         )
     for bar in b2:
         val = bar.get_height()
@@ -1097,7 +1356,9 @@ def plot_species_and_summary(summary_df: pd.DataFrame, fig_dir: Path) -> None:
             f"{val:.1f}%",
             ha="center",
             va="bottom",
-            fontsize=8,
+            fontsize=8.1,
+            fontweight="bold",
+            color=PALETTE["teal"],
         )
 
     plt.tight_layout()
@@ -1182,12 +1443,12 @@ def main():
     saved_test_probs = {}
 
     curve_styles = {
-        "exp1_custom_cnn": (PALETTE["slate"], ":"),
-        "exp2_resnet50": ("#7F8C8D", "--"),
-        "exp4_convnextv2_tiny_crop": (PALETTE["amber"], "--"),
-        "exp5_convnextv2_tiny_dual": (PALETTE["purple"], "-."),
-        "exp7_effnetv2_m_384": (PALETTE["teal"], "-."),
-        "exp6_convnextv2_base_384": (PALETTE["blue"], "-"),
+        "exp1_custom_cnn": (PALETTE["slate"], ":", 1.6),
+        "exp2_resnet50": ("#7F8C8D", "--", 1.7),
+        "exp4_convnextv2_tiny_crop": (PALETTE["amber"], "--", 1.8),
+        "exp5_convnextv2_tiny_dual": (PALETTE["purple"], "-.", 1.9),
+        "exp7_effnetv2_m_384": (PALETTE["teal"], "-.", 1.9),
+        "exp6_convnextv2_base_384": (PALETTE["blue"], "--", 2.0),
     }
 
     for exp_name in available_exps:
@@ -1237,14 +1498,7 @@ def main():
             }
         )
 
-        if exp_name in curve_styles:
-            col, ls = curve_styles[exp_name]
-            roc_pr_list.append((PRETTY_NAMES[exp_name], p_test_cal, col, ls))
-
     cm_panels = []
-    if "exp2_resnet50" in saved_test_probs:
-        p_r50, t_r50 = saved_test_probs["exp2_resnet50"]
-        cm_panels.append(("Exp 2: ResNet-50 (Baseline)", y_test, p_r50, t_r50))
 
     if all(e in available_exps for e in ENSEMBLE_EXPS):
         e6, e7 = ENSEMBLE_EXPS
@@ -1305,7 +1559,6 @@ def main():
                 "tau*": m_ens_vis_img["tau"],
             }
         )
-        roc_pr_list.append((NAME_VENOSCAN, p_test_vis, PALETTE["green"], "-"))
 
         # VenoScan (Visual-Only, Observation-Level)
         y_vo, p_vo, _, _, _ = compute_obs_level_eval(
@@ -1333,7 +1586,6 @@ def main():
                 "tau*": m_ens_vis_obs["tau"],
             }
         )
-        cm_panels.append(("VenoScan (Visual, Test Obs)", y_to, p_to, tau_vis_obs))
 
         # VenoScan-Geo (Bayesian Country Prior — built strictly on train.csv, beta tuned on val.csv)
         country_log_priors = build_country_log_priors(
@@ -1387,7 +1639,6 @@ def main():
                 "tau*": m_ens_geo_img["tau"],
             }
         )
-        roc_pr_list.append((NAME_VENOSCAN_GEO, p_test_geo, PALETTE["crimson"], "-"))
 
         # VenoScan-Geo (Observation-Level)
         y_vo_g, p_vo_g, _, _, _ = compute_obs_level_eval(
@@ -1422,9 +1673,6 @@ def main():
                 "tau*": m_ens_geo_obs["tau"],
             }
         )
-        cm_panels.append(
-            ("VenoScan-Geo (ER Mode, Test Obs)", y_to_g, p_to_g, tau_geo_obs)
-        )
 
         calibration_params["ensemble"] = {
             "members": list(ENSEMBLE_EXPS),
@@ -1455,8 +1703,85 @@ def main():
         ]
         err_df.to_csv(config.RESULTS_DIR / "test_predictions_ensemble.csv", index=False)
 
+        # Build exact ordered ROC/PR curve list (Exp 1, 2, 4, 5, 7b, 6b, Mode 1, 2, 3, 4)
+        for exp_key in [
+            "exp1_custom_cnn",
+            "exp2_resnet50",
+            "exp4_convnextv2_tiny_crop",
+            "exp5_convnextv2_tiny_dual",
+            "exp7_effnetv2_m_384",
+            "exp6_convnextv2_base_384",
+        ]:
+            if exp_key in saved_test_probs:
+                p_c, t_c = saved_test_probs[exp_key]
+                col_c, ls_c, lw_c = curve_styles[exp_key]
+                roc_pr_list.append(
+                    (PRETTY_NAMES[exp_key], y_test, p_c, t_c, col_c, ls_c, lw_c)
+                )
+        roc_pr_list.extend(
+            [
+                (
+                    "Mode 1: VenoScan Base (Single-Photo)",
+                    y_test,
+                    p_test_vis,
+                    tau_vis,
+                    "#10B981",
+                    "-",
+                    2.3,
+                ),
+                (
+                    "Mode 2: VenoScan + Multi-Angle",
+                    y_to,
+                    p_to,
+                    tau_vis_obs,
+                    "#047857",
+                    "-",
+                    2.6,
+                ),
+                (
+                    "Mode 3: VenoScan-Geo (Single-Photo)",
+                    y_test,
+                    p_test_geo,
+                    tau_geo,
+                    "#EA580C",
+                    "-",
+                    2.4,
+                ),
+                (
+                    "Mode 4: VenoScan-Geo + Multi-Angle",
+                    y_to_g,
+                    p_to_g,
+                    tau_geo_obs,
+                    "#B91C1C",
+                    "-",
+                    3.0,
+                ),
+            ]
+        )
+
+        cm_panels = [
+            ("Mode 1: VenoScan Base (Single-Photo, Visual)", y_test, p_test_vis, tau_vis),
+            (
+                "Mode 3: VenoScan-Geo (Single-Photo + Country)",
+                y_test,
+                p_test_geo,
+                tau_geo,
+            ),
+            ("Mode 2: VenoScan + Multi-Angle (Visual)", y_to, p_to, tau_vis_obs),
+            ("Mode 4: VenoScan-Geo + Multi-Angle (Full ER)", y_to_g, p_to_g, tau_geo_obs),
+        ]
+
         plot_calibration_and_threshold(
-            y_test, raw_test_vis, p_test_vis, tau_vis, fig_dir
+            y_test,
+            raw_test_vis,
+            p_test_vis,
+            tau_vis,
+            p_test_geo,
+            tau_geo,
+            y_to_g,
+            p_to_g,
+            tau_geo_obs,
+            fig_dir,
         )
 
     with open(

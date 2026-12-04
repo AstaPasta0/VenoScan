@@ -10,7 +10,7 @@
 [![Venomous Recall](https://img.shields.io/badge/Venomous%20Recall-94.86%25-B91C1C)](#headline-accuracy)
 [![ROC-AUC](https://img.shields.io/badge/ROC--AUC-0.9925-1B365D)](#headline-accuracy)
 
-[Headline Accuracy](#headline-accuracy) · [See It in Action](#see-it-in-action) · [Quick Start](#quick-start) · [How It Works](#how-venoscan-works) · [Dataset](#dataset--validation-protocol) · [Full Benchmarks](#full-benchmarks--statistical-rigor) · [Explainability](#explainable-ai--failure-analysis) · [Architecture Spec](ARCHITECTURE.md) · [Developer Guide](PROJECT_GUIDE.md)
+[Headline Accuracy](#headline-accuracy) · [See It in Action](#see-it-in-action) · [Quick Start](#quick-start) · [How It Works](#how-venoscan-works) · [Dataset](#dataset--validation-protocol) · [Full Benchmarks](#full-benchmarks--statistical-rigor) · [Explainability](#explainable-ai--failure-analysis) · [Methodology](METHODOLOGY.md) · [Architecture Spec](ARCHITECTURE.md) · [Developer Guide](PROJECT_GUIDE.md)
 
 ---
 
@@ -26,17 +26,19 @@ Upload a photo of a snake (or 2–6 angles of the same sighting) and **VenoScan*
 
 Verified in a **single blind pass** on the official SnakeCLEF 2023 held-out test split (**14,117 unseen photos** representing **7,816 real-world snake sightings** across **1,599 species**). Zero test photos were used for training, tuning, calibration, or threshold selection.
 
-| Mode | Input Type | Accuracy | Venomous Recall *(Catch Rate)* | Harmless Specificity | ROC-AUC | PR-AUC | Exact Species ID *(1,784 Classes: Top-1 / Top-5)* | Clinical Cost / 1k ↓ |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **VenoScan** *(Photo Only)* | **Single Photo** (`n = 14,117`) | **93.92%** | **90.21%** | 94.75% | 0.9788 | 0.9351 | 58.53% / 78.95% | 175.67 |
-| **VenoScan** *(Photo Only)* | **Multi-Angle Sighting** (`n = 7,816`) | **94.88%** | **92.42%** | 95.48% | 0.9848 | 0.9534 | 64.44% / 84.24% | 146.49 |
-| **VenoScan-Geo** *(Photo + Country)* | **Single Photo** (`n = 14,117`) | **95.63%** | **92.91%** | 96.24% | 0.9891 | 0.9633 | 71.59% / 89.93% | 126.51 |
-| **VenoScan-Geo** *(Photo + Country)* | **Multi-Angle Sighting** (`n = 7,816`) | **96.55%** | **94.86%** | **96.95%** | **0.9925** | **0.9773** | **76.42% / 92.67%** | **99.03** |
+| Deployment Mode | Input & Context | Accuracy | Venomous Recall *(Catch Rate)* | Harmless Specificity | ROC-AUC | PR-AUC | Exact Species ID *(1,784 Classes: Top-1 / Top-5)* | Clinical Cost / 1k ↓ | Frozen τ* |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Mode 1: VenoScan Base** *(Single-Photo, Visual)* | **Single Photo** (`n = 14,117`) | **93.92%** | **90.21%** | 94.75% | 0.9788 | 0.9351 | 58.53% / 78.95% | 175.67 | 0.255 |
+| **Mode 2: VenoScan + Multi-Angle** *(Visual)* | **Multi-Angle Sighting** (`n = 7,816`) | **94.88%** | **92.42%** | 95.48% | 0.9848 | 0.9534 | 64.44% / 84.24% | 146.49 | 0.280 |
+| **Mode 3: VenoScan-Geo** *(Single-Photo + Country)* | **Single Photo + Country** (`n = 14,117`) | **95.63%** | **92.91%** | 96.24% | 0.9891 | 0.9633 | 71.59% / 89.93% | 126.51 | 0.280 |
+| **Mode 4: VenoScan-Geo + Multi-Angle** *(Full ER)* | **Multi-Angle + Country** (`n = 7,816`) | **96.55%** | **94.86%** | **96.95%** | **0.9925** | **0.9773** | **76.42% / 92.67%** | **99.03** | 0.290 |
 
-> **Why are "Single Photo" and "Multi-Angle Sighting" different?**
-> - **Single Photo (Image Level):** Decisions made from one standalone photo—even if blurry, distant, or partially obscured.
-> - **Multi-Angle Sighting (Observation Level):** In real encounters, people often take 2–4 angles of the **same snake** (average `1.80` photos/sighting). Pooling predictions across multiple angles cancels out poor shots and boosts both toxicity triage and exact species ID.
-> - **Why does adding Country (`VenoScan-Geo`) help?** Knowing the country (across **209 supported countries**) eliminates lookalike species from other continents (`p = 0.0020`).
+![VenoScan 4-Mode Clinical Deployment Matrix](results/figures/fig14_venoscan_4mode_matrix.png)
+
+> **How the 4 Deployment Modes Relate (`2×2` Factorial Design):**
+> - **Single-Photo (`Mode 1` & `Mode 3`, `n = 14,117`):** Triage from one standalone photo—even if blurry, distant, or partially obscured.
+> - **Multi-Angle Sighting (`Mode 2` & `Mode 4`, `n = 7,816`):** In real encounters, bystanders often capture 2–4 angles of the **same snake** (`1.80` photos/sighting on average). Probability-space risk pooling + logit-space species pooling cancels out poor shots and cuts clinical cost by `16.6%–21.7%`.
+> - **Geolocation Prior (`Mode 3` & `Mode 4`, 209 Countries):** Conditioning on the encounter country (`β = 0.75`) suppresses out-of-continent lookalikes (`p = 0.0020`), lifting exact 1,784-species Top-1 accuracy by `+13.1 pp` on single photos and `+17.9 pp` overall (`58.53% → 76.42%`).
 
 ---
 
@@ -76,14 +78,14 @@ On first launch, VenoScan automatically downloads its compact fp16 release weigh
 
 **Option 2 — Git Clone:**
 ```powershell
-git clone [https://github.com/AstaPasta0/VenoScan.git](https://github.com/AstaPasta0/VenoScan.git)
+git clone https://github.com/AstaPasta0/VenoScan.git
 cd VenoScan
 .\Launch_VenoScan.bat
 ```
 
 ### macOS (Apple Silicon M1–M4 / Intel)
 ```bash
-git clone [https://github.com/AstaPasta0/VenoScan.git](https://github.com/AstaPasta0/VenoScan.git)
+git clone https://github.com/AstaPasta0/VenoScan.git
 cd VenoScan
 python3 -m venv .venv && source .venv/bin/activate
 pip install --no-cache-dir torch torchvision
@@ -94,11 +96,11 @@ python app.py
 
 ### Linux (NVIDIA CUDA / CPU)
 ```bash
-git clone [https://github.com/AstaPasta0/VenoScan.git](https://github.com/AstaPasta0/VenoScan.git)
+git clone https://github.com/AstaPasta0/VenoScan.git
 cd VenoScan
 python3 -m venv .venv && source .venv/bin/activate
 # For NVIDIA GPU (swap cu128 -> cu124 for older drivers, or omit --index-url for CPU):
-pip install --no-cache-dir torch torchvision --index-url [https://download.pytorch.org/whl/cu128](https://download.pytorch.org/whl/cu128)
+pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install --no-cache-dir -r requirements.txt
 python download_weights.py
 python app.py
@@ -137,14 +139,16 @@ All dependencies (`.venv/`), model weights (`release/`), and library caches (`.c
 
 Standard binary snake classifiers fail in the wild because **"venomous" is not a single visual pattern** (cobras, desert vipers, and coral snakes look completely different), while harmless **Batesian mimics** (milksnakes, watersnakes, hognoses) closely imitate venomous species. VenoScan solves this with an end-to-end **pure-convolutional** pipeline:
 
-![VenoScan & VenoScan-Geo End-to-End Architecture](results/figures/fig13_system_architecture.png)
+![VenoScan & VenoScan-Geo End-to-End Architecture Artwork](results/figures/meth_fig1_end_to_end_architecture.png)
 
 1. **Object-Localized Cropping (`YOLOv8m-oiv7`):** Isolates snakes from foliage and leaf litter at `512px` RGB (`conf ≥ 0.20`, `+15%` safety margin, `58.0%` average background cut), with automatic full-frame fallback and a non-snake safety check.
 2. **Diverse 80/20 Pure-CNN Ensemble (`384×384` + 4-View TTA):** Combines **ConvNeXt-V2-Base** (`80%`, 89M params, FCMAE + IN-22k, `7×7` depthwise kernels + GRN) with **EfficientNetV2-M** (`20%`, 54M params, IN-21k, MBConv / Fused-MBConv).
 3. **Dual-Head Multi-Task Learning + `GAP ⊕ Safe-GeM` Pooling:** Both backbones jointly predict **all 1,784 snake species** and **binary toxicity** using concatenated Global Average Pooling and float32-clamped Generalized Mean Pooling (`Safe-GeM`, `p = 3.0`), trained with an asymmetric Focal + cost-sensitive label-smoothing + cross-head consistency loss. This single design leap delivered `+0.0797` PR-AUC and `-104.34` Cost/1k (`p = 0.0020`).
-4. **Platt Calibration, Bayes Cutoff & 209-Country Prior:** Dual-head Platt calibration fit strictly on validation reaches **`ECE = 0.0051`**, and the optimal clinical cutoff under `5·FN + 2·FP` converges to **`τ* ≈ 0.285`** (matching exact Bayes Decision Theory `2 / (5 + 2) = 0.2857`). Adding a Dirichlet-smoothed Bayesian country prior (`β = 0.75`) cuts clinical triage cost by another `32%` (`146.49 → 99.03`).
+4. **Platt Calibration, Bayes Cutoff & 209-Country Prior:** Dual-head Platt calibration fit strictly on validation reduces ECE by `5.67×` (`0.0289 → 0.0051`) and Brier score down to `0.0226` while automatically shifting taxonomic reliance (`w_agg / w_bin`) from `2.69×` up to `18.79×`. Validation-frozen clinical cutoffs (`τ* = 0.255–0.290`) tightly bracket exact Bayes Decision Theory (`τ_Bayes = 2 / (5 + 2) = 0.2857`), and combining multi-angle pooling with the 209-country Bayesian prior (`β = 0.75`) cuts clinical triage cost to **`99.03`** per 1,000 sightings.
 
-> For every mathematical formula, loss derivation, 3-stage training schedule, and calibration proof, see [**`ARCHITECTURE.md`**](ARCHITECTURE.md).
+![Multi-Angle Observation Scaling and Dual-Head Platt Calibration Mechanism](results/figures/fig15_multi_angle_and_platt_mechanism.png)
+
+> For the formal IEEE research methodology monograph, pseudocode algorithms, and literature references (`[1]`–`[26]`), see [**`METHODOLOGY.md`**](METHODOLOGY.md); for the engineering & serving specification, see [**`ARCHITECTURE.md`**](ARCHITECTURE.md).
 
 ---
 
@@ -173,25 +177,25 @@ Every row reports a single blind pass using validation-frozen calibration parame
 
 | Model / Experiment | Level | TP | FP | FN | TN | Acc (%) | Prec (%) | Recall (%) | Spec (%) | F1 | PR-AUC | ROC-AUC | ECE ↓ | Cost/1k ↓ | 1,784-Sp Top-1 / Top-5 | τ* |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Exp 1:** Custom 5-Block CNN (Scratch) | Image | 1,249 | 2,095 | 1,346 | 9,427 | 75.63 | 37.35 | 48.13 | 81.82 | 0.4206 | 0.3803 | 0.7325 | 0.0121 | 773.54 | — | 0.280 |
-| **Exp 2:** ResNet-50 (Raw, Binary) | Image | 1,708 | 1,481 | 887 | 10,041 | 83.23 | 53.56 | 65.82 | 87.15 | 0.5906 | 0.6543 | 0.8676 | 0.0081 | 523.98 | — | 0.285 |
-| **Exp 3:** ConvNeXt-V2-Tiny (Raw, Binary) | Image | 1,862 | 1,009 | 733 | 10,513 | 87.66 | 64.86 | 71.75 | 91.24 | 0.6813 | 0.7724 | 0.9200 | 0.0083 | 402.56 | — | 0.330 |
-| **Exp 4:** ConvNeXt-V2-Tiny (YOLO Boxes) | Image | 1,932 | 1,116 | 663 | 10,406 | 87.40 | 63.39 | 74.45 | 90.31 | 0.6847 | 0.7860 | 0.9252 | 0.0101 | 392.93 | — | 0.295 |
-| **Exp 5:** ConvNeXt-V2-Tiny (Dual-Head + GeM) | Image | 2,167 | 967 | 428 | 10,555 | 90.12 | 69.14 | 83.51 | 91.61 | 0.7565 | 0.8657 | 0.9553 | 0.0054 | 288.59 | 45.34% / 66.81% | 0.270 |
-| **Exp 6a:** ConvNeXt-V2-Base (224px) | Image | 2,252 | 801 | 343 | 10,721 | 91.90 | 73.76 | 86.78 | 93.05 | 0.7975 | 0.8975 | 0.9664 | 0.0055 | 234.96 | 50.83% / 71.60% | 0.255 |
-| **Exp 6b:** ConvNeXt-V2-Base (384px + TTA) | Image | 2,302 | 535 | 293 | 10,987 | 94.13 | 81.14 | 88.71 | 95.36 | 0.8476 | 0.9315 | 0.9774 | 0.0056 | 179.57 | 57.12% / 77.80% | 0.295 |
-| **Exp 7a:** EfficientNetV2-M (224px) | Image | 2,097 | 997 | 498 | 10,525 | 89.41 | 67.78 | 80.81 | 91.35 | 0.7372 | 0.8333 | 0.9414 | 0.0084 | 317.63 | 41.29% / 62.14% | 0.265 |
-| **Exp 7b:** EfficientNetV2-M (384px + TTA) | Image | 2,272 | 766 | 323 | 10,756 | 92.29 | 74.79 | 87.55 | 93.35 | 0.8067 | 0.9040 | 0.9684 | 0.0074 | 222.92 | 50.44% / 71.18% | 0.260 |
-| **VenoScan (80/20 Visual Ensemble)** | Image | 2,341 | 605 | 254 | 10,917 | 93.92 | 79.46 | 90.21 | 94.75 | 0.8450 | 0.9351 | 0.9788 | 0.0059 | 175.67 | 58.53% / 78.95% | 0.255 |
-| **VenoScan (80/20 Visual Ensemble)** | Observation | 1,402 | 285 | 115 | 6,014 | **94.88** | 83.11 | **92.42** | 95.48 | **0.8752** | **0.9534** | **0.9848** | 0.0135 | **146.49** | **64.44% / 84.24%** | 0.280 |
-| **VenoScan-Geo (Ensemble + Country)** | Image | 2,411 | 433 | 184 | 11,089 | 95.63 | 84.77 | 92.91 | 96.24 | 0.8866 | 0.9633 | 0.9891 | **0.0051** | 126.51 | 71.59% / 89.93% | 0.280 |
-| **VenoScan-Geo (Ensemble + Country)** | Observation | 1,439 | 192 | **78** | 6,107 | **96.55** | **88.23** | **94.86** | **96.95** | **0.9142** | **0.9773** | **0.9925** | 0.0113 | **99.03** | **76.42% / 92.67%** | 0.290 |
+| **Exp 1:** Custom 5-Block CNN (Scratch) | Single-Photo | 1,249 | 2,095 | 1,346 | 9,427 | 75.63 | 37.35 | 48.13 | 81.82 | 0.4206 | 0.3803 | 0.7325 | 0.0121 | 773.54 | — | 0.280 |
+| **Exp 2:** ResNet-50 (Raw, Binary) | Single-Photo | 1,708 | 1,481 | 887 | 10,041 | 83.23 | 53.56 | 65.82 | 87.15 | 0.5906 | 0.6543 | 0.8676 | 0.0081 | 523.98 | — | 0.285 |
+| **Exp 3:** ConvNeXt-V2-Tiny (Raw, Binary) | Single-Photo | 1,862 | 1,009 | 733 | 10,513 | 87.66 | 64.86 | 71.75 | 91.24 | 0.6813 | 0.7724 | 0.9200 | 0.0083 | 402.56 | — | 0.330 |
+| **Exp 4:** ConvNeXt-V2-Tiny (YOLO Boxes) | Single-Photo | 1,932 | 1,116 | 663 | 10,406 | 87.40 | 63.39 | 74.45 | 90.31 | 0.6847 | 0.7860 | 0.9252 | 0.0101 | 392.93 | — | 0.295 |
+| **Exp 5:** ConvNeXt-V2-Tiny (Dual-Head + GeM) | Single-Photo | 2,167 | 967 | 428 | 10,555 | 90.12 | 69.14 | 83.51 | 91.61 | 0.7565 | 0.8657 | 0.9553 | 0.0054 | 288.59 | 45.34% / 66.81% | 0.270 |
+| **Exp 6a:** ConvNeXt-V2-Base (224px) | Single-Photo | 2,252 | 801 | 343 | 10,721 | 91.90 | 73.76 | 86.78 | 93.05 | 0.7975 | 0.8975 | 0.9664 | 0.0055 | 234.96 | 50.83% / 71.60% | 0.255 |
+| **Exp 6b:** ConvNeXt-V2-Base (384px + TTA) | Single-Photo | 2,302 | 535 | 293 | 10,987 | 94.13 | 81.14 | 88.71 | 95.36 | 0.8476 | 0.9315 | 0.9774 | 0.0056 | 179.57 | 57.12% / 77.80% | 0.295 |
+| **Exp 7a:** EfficientNetV2-M (224px) | Single-Photo | 2,097 | 997 | 498 | 10,525 | 89.41 | 67.78 | 80.81 | 91.35 | 0.7372 | 0.8333 | 0.9414 | 0.0084 | 317.63 | 41.29% / 62.14% | 0.265 |
+| **Exp 7b:** EfficientNetV2-M (384px + TTA) | Single-Photo | 2,272 | 766 | 323 | 10,756 | 92.29 | 74.79 | 87.55 | 93.35 | 0.8067 | 0.9040 | 0.9684 | 0.0074 | 222.92 | 50.44% / 71.18% | 0.260 |
+| **Mode 1: VenoScan Base (Single-Photo, Visual)** | Single-Photo | 2,341 | 605 | 254 | 10,917 | 93.92 | 79.46 | 90.21 | 94.75 | 0.8450 | 0.9351 | 0.9788 | 0.0059 | 175.67 | 58.53% / 78.95% | 0.255 |
+| **Mode 2: VenoScan + Multi-Angle (Visual)** | Multi-Angle | 1,402 | 285 | 115 | 6,014 | **94.88** | 83.11 | **92.42** | 95.48 | **0.8752** | **0.9534** | **0.9848** | 0.0135 | **146.49** | **64.44% / 84.24%** | 0.280 |
+| **Mode 3: VenoScan-Geo (Single-Photo + Country)** | Single-Photo | 2,411 | 433 | 184 | 11,089 | 95.63 | 84.77 | 92.91 | 96.24 | 0.8866 | 0.9633 | 0.9891 | **0.0051** | 126.51 | 71.59% / 89.93% | 0.280 |
+| **Mode 4: VenoScan-Geo + Multi-Angle (Full ER)** | Multi-Angle | 1,439 | 192 | **78** | 6,107 | **96.55** | **88.23** | **94.86** | **96.95** | **0.9142** | **0.9773** | **0.9925** | 0.0113 | **99.03** | **76.42% / 92.67%** | 0.290 |
 
-Compared against a standard pretrained ResNet-50 baseline (`Exp 2`), **`VenoScan-Geo`** cuts missed venomous snakes from **34.2% down to 5.1%** (`78` out of `1,517` venomous sightings)—an **81.1% reduction in clinical triage cost** (`523.98 → 99.03`).
+Compared against a standard pretrained ResNet-50 baseline (`Exp 2`), **`Mode 4: VenoScan-Geo + Multi-Angle`** cuts missed venomous snakes from **34.2% down to 5.1%** (`78` out of `1,517` venomous sightings)—an **81.1% reduction in clinical triage cost** (`523.98 → 99.03`).
 
-![Controlled Ablation Staircase on Blind Test Split](results/figures/fig3_ablation_progression.png)
+![Controlled Ablation Staircase Across All 4 VenoScan Modes](results/figures/fig3_ablation_progression.png)
 
-![Head-to-Head Comparison: Single Backbones vs VenoScan Ensemble](results/figures/fig12_head_to_head_comparison.png)
+![Head-to-Head Comparison and 2x3 Confusion Matrix Grid Across Single Backbones and Modes 1-4](results/figures/fig12_head_to_head_comparison.png)
 
 ### Paired Bootstrap Statistical Significance (`B = 1,000` Resamples)
 
@@ -202,34 +206,36 @@ Every architectural milestone was verified via 1,000 paired bootstrap resamples 
 | **H1:** YOLO Cropping | `Exp 4 (YOLO)` vs. `Exp 3 (Raw)` | `+0.0137` | **`0.0040`** | `-9.63` | `0.1938` |
 | **H2:** Dual-Head + Safe-GeM | `Exp 5 (Dual-Head)` vs. `Exp 4 (YOLO)` | **`+0.0797`** | **`0.0020`** | **`-104.34`** | **`0.0020`** |
 | **H3:** ConvNeXt-V2-Base 384 vs. Baseline | `Exp 6b` vs. `Exp 2 (ResNet-50)` | **`+0.2772`** | **`0.0020`** | **`-344.41`** | **`0.0020`** |
-| **H4a:** Ensemble vs. ConvNeXt-V2-Base | `VenoScan (Visual)` vs. `Exp 6b` | `+0.0036` | **`0.0020`** | `-3.90` | `0.1858` |
-| **H4b:** Ensemble vs. EfficientNetV2-M | `VenoScan (Visual)` vs. `Exp 7b` | **`+0.0312`** | **`0.0020`** | **`-47.25`** | **`0.0020`** |
-| **H5:** Bayesian Country Prior (Image) | `VenoScan-Geo` vs. `VenoScan` | **`+0.0282`** | **`0.0020`** | **`-49.16`** | **`0.0020`** |
-| **H6:** Bayesian Country Prior (Observation) | `VenoScan-Geo (Obs)` vs. `VenoScan (Obs)` | **`+0.0240`** | **`0.0020`** | **`-47.47`** | **`0.0020`** |
+| **H4a:** Ensemble vs. ConvNeXt-V2-Base | `Mode 1 (VenoScan Base)` vs. `Exp 6b` | `+0.0036` | **`0.0020`** | `-3.90` | `0.1858` |
+| **H4b:** Ensemble vs. EfficientNetV2-M | `Mode 1 (VenoScan Base)` vs. `Exp 7b` | **`+0.0312`** | **`0.0020`** | **`-47.25`** | **`0.0020`** |
+| **H5:** Bayesian Country Prior (Single-Photo) | `Mode 3 (VenoScan-Geo)` vs. `Mode 1 (Base)` | **`+0.0282`** | **`0.0020`** | **`-49.16`** | **`0.0020`** |
+| **H6:** Bayesian Country Prior (Multi-Angle) | `Mode 4 (Geo + Multi-Angle)` vs. `Mode 2 (+ Multi-Angle)` | **`+0.0240`** | **`0.0020`** | **`-47.47`** | **`0.0020`** |
 
-- **VenoScan (Visual, Obs) 95% CIs:** Acc `94.88% [94.37, 95.34]` · Recall `92.42% [91.05, 93.83]` · PR-AUC `0.9534 [0.9457, 0.9607]` · ROC-AUC `0.9848 [0.9820, 0.9874]` · Cost/1k `146.49 [131.26, 161.85]`.
-- **VenoScan-Geo (ER, Obs) 95% CIs:** Acc `96.55% [96.11, 96.94]` · Recall `94.86% [93.76, 96.01]` · PR-AUC `0.9773 [0.9728, 0.9814]` · ROC-AUC `0.9925 [0.9906, 0.9944]` · Cost/1k `99.03 [85.97, 112.73]`.
+- **Mode 2 (`VenoScan + Multi-Angle`, Visual) 95% CIs:** Acc `94.88% [94.37, 95.34]` · Recall `92.42% [91.05, 93.83]` · PR-AUC `0.9534 [0.9457, 0.9607]` · ROC-AUC `0.9848 [0.9820, 0.9874]` · Cost/1k `146.49 [131.26, 161.85]`.
+- **Mode 4 (`VenoScan-Geo + Multi-Angle`, Full ER) 95% CIs:** Acc `96.55% [96.11, 96.94]` · Recall `94.86% [93.76, 96.01]` · PR-AUC `0.9773 [0.9728, 0.9814]` · ROC-AUC `0.9925 [0.9906, 0.9944]` · Cost/1k `99.03 [85.97, 112.73]`.
 - Machine-readable & LaTeX tables: [`results/ablation_table_test.md`](results/ablation_table_test.md) · [`results/statistical_significance.md`](results/statistical_significance.md) · [`results/full_metrics_report.csv`](results/full_metrics_report.csv).
 
-![ROC and Precision-Recall Curves with High-Recall Zoom](results/figures/fig2_roc_pr_curves.png)
+![95% Bootstrap CI Forest Plot and Global Regional Geolocation Lift](results/figures/fig16_bootstrap_and_regional_geo_lift.png)
 
-![Probability Calibration Reliability Diagram and Clinical Threshold Sweep](results/figures/fig4_calibration_and_threshold.png)
+![Single-Photo and Multi-Angle ROC and Precision-Recall Curves Across Modes 1-4](results/figures/fig2_roc_pr_curves.png)
 
-![1,784-Species Top-1 and Top-5 Identification Progression](results/figures/fig6_species_identification.png)
+![Visual and Geo Platt Reliability Diagram and Bayes-Optimal Clinical Threshold Sweep](results/figures/fig4_calibration_and_threshold.png)
+
+![1,784-Species Top-1 and Top-5 Identification Progression Across Modes 1-4](results/figures/fig6_species_identification.png)
 
 <details>
-<summary><b>Expand 4 additional 300-DPI analytical figures (Learning Curves, Confusion Matrices, Risk Histograms & Multi-Metric Dashboard)</b></summary>
+<summary><b>Expand 4 additional 300-DPI analytical figures (Train/Val Loss Curves, 2×2 4-Mode Confusion Matrix, Multi-Angle Risk Histograms & Multi-Metric Dashboard)</b></summary>
 
-#### Validation Learning Curves (`fig1`)
-![Training Learning Curves](results/figures/fig1_learning_curves.png)
+#### 6-Panel Train/Val Loss & Validation Convergence Curves (`fig1`)
+![Train and Validation Learning Curves](results/figures/fig1_learning_curves.png)
 
-#### Blind Test Confusion Matrices (`fig5`)
-![Confusion Matrices](results/figures/fig5_confusion_matrices.png)
+#### 2×2 Factorial Confusion Matrix Grid Across Modes 1–4 (`fig5`)
+![4-Mode Confusion Matrices](results/figures/fig5_confusion_matrices.png)
 
-#### Predicted Calibrated Risk-Score Histograms (`fig8`)
+#### Predicted Calibrated Risk-Score Separation Across Baseline, Single-Photo & Multi-Angle Modes (`fig8`)
 ![Probability Separation Histograms](results/figures/fig8_probability_histograms.png)
 
-#### Complete Multi-Metric Ablation Dashboard (`fig9`)
+#### Complete 13-Configuration & 4-Mode Multi-Metric Dashboard (`fig9`)
 ![Full Metrics Dashboard](results/figures/fig9_metrics_dashboard.png)
 
 </details>
@@ -238,13 +244,13 @@ Every architectural milestone was verified via 1,000 paired bootstrap resamples 
 
 ## Explainable AI & Failure Analysis
 
-Standard Stage-4 `Grad-CAM++` on FCMAE-pretrained `ConvNeXt-V2` can occasionally saturate on a single corner border token ("corner-sink" artifact). VenoScan eliminates this by fusing **Stage-3 `ConvNeXt-V2-Base` (`24×24`, weight `0.65`)** with **`EfficientNetV2-M` `bn2` (weight `0.35`)** via **Signed `LayerCAM`** (`+logit` for Venomous evidence, `-logit` for Harmless evidence)—producing clean attention over cranial structures, hoods, and dorsal scale patterning:
+Standard Stage-4 `Grad-CAM++` on FCMAE-pretrained `ConvNeXt-V2` can occasionally saturate on a single corner border token ("corner-sink" artifact). VenoScan eliminates this by fusing **Stage-3 `ConvNeXt-V2-Base` (`24×24`, weight `0.65`)** with **`EfficientNetV2-M` `bn2` (weight `0.35`)** via **Signed `LayerCAM`** (`+logit` for Venomous evidence, `-logit` for Harmless evidence)—visualized across 6 side-by-side columns from raw uncropped baseline through both individual backbones and the `65/35` Blended Ensemble map:
 
-![Dual-Backbone LayerCAM Explainability Comparison](results/figures/fig10_gradcam_raw_vs_crop.png)
+![6-Column Dual-Backbone and 65/35 Blended Ensemble LayerCAM Comparison](results/figures/fig10_gradcam_raw_vs_crop.png)
 
-Inspecting the hardest blind-test mistakes highlights heavily occluded/convergent venomous snakes in False Negatives (*Austrelaps labialis*, *Trimeresurus albolabris*, *Atractaspis bibronii*) and upstream WHO MIVS taxonomic/non-MIVS venomous edge cases (*Craspedocephalus rubeus*, *Micrurus diutius*, *Trimeresurus sabahi*) in nominal False Positives:
+Inspecting the hardest blind-test mistakes alongside verdict-signed `65/35` Ensemble `LayerCAM` highlights heavily occluded/convergent venomous snakes in False Negatives (*Austrelaps labialis*, *Trimeresurus albolabris*, *Atractaspis bibronii*) and upstream WHO MIVS taxonomic/non-MIVS venomous edge cases (*Craspedocephalus rubeus*, *Micrurus diutius*, *Trimeresurus sabahi*) in nominal False Positives:
 
-![Failure-Mode Analysis Grid Paired with LayerCAM](results/figures/fig11_failure_analysis_grid.png)
+![Failure-Mode Analysis Grid Paired with 65/35 Ensemble LayerCAM](results/figures/fig11_failure_analysis_grid.png)
 
 ---
 
@@ -265,16 +271,18 @@ VenoScan/
 ├── model.py                     # All 5 pure-CNN architectures, SafeGeM pooling & ClinicalDualHeadLoss
 ├── train.py                     # 3-stage progressive trainer (warmup -> 224 -> 384, LLRD, EMA, bf16)
 ├── evaluate.py                  # 4-view TTA inference, Platt calibration, τ* sweep, Geo prior & fig1–fig6
-├── analytics_charts.py          # Dataset EDA, probability separation, dashboard, head-to-head & fig7–fig13
-├── gradcam.py                   # Offline 300-DPI Stage-3 LayerCAM explainability & error grids (fig10–fig11)
+├── analytics_charts.py          # EDA, risk separation, dashboard, head-to-head, arch & 4-mode charts (fig7–9, 12–16)
+├── gradcam.py                   # Offline 300-DPI 65/35 Blended Ensemble LayerCAM & error grids (fig10–fig11)
+├── generate_methodology_figures.py # Reproducible 300-DPI IEEE methodology & architecture artwork (meth_fig1–3)
 ├── bootstrap_stats.py           # 1,000-resample paired bootstrap 95% CIs & two-sided p-value tests
 ├── export_release.py            # Compresses EMA weights to fp16 (4.0× smaller) & builds demo_samples/
 │
 ├── release/                     # Committed metadata (species_map.json, calibration_params.json,
 │                                # country_priors.npz [0.47 MB]) + auto-downloaded *.pt weights
 ├── demo_samples/                # 24 curated single-photo blind-test specimens + manifest.json (1.85 MB)
-├── results/                     # All 13 300-DPI figures + showcase card + CSV/Markdown/LaTeX tables
+├── results/                     # All 20 PNGs (fig1–16, meth_fig1–3 + demo_triage_showcase.png) + CSV/MD/LaTeX tables
 │
+├── METHODOLOGY.md               # Peer-reviewed IEEE Methodology monograph, pseudocode algorithms & [1]–[26] refs
 ├── ARCHITECTURE.md              # Deep mathematical & scientific specification (Methods & Results reference)
 ├── PROJECT_GUIDE.md             # Developer handbook, full training reproduction, FAQ & roadmap
 ├── requirements.txt             # Exact Python library dependencies
@@ -310,7 +318,7 @@ Built on the official [SnakeCLEF 2023](https://huggingface.co/spaces/BVRA/SnakeC
              Ahmed Ragab Abdellatif},
   year    = {2026},
   version = {1.0.0},
-  url     = {[https://github.com/AstaPasta0/VenoScan](https://github.com/AstaPasta0/VenoScan)}
+  url     = {https://github.com/AstaPasta0/VenoScan}
 }
 ```
 

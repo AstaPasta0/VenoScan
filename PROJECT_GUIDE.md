@@ -2,7 +2,8 @@
 
 This guide is the complete operational handbook for developers, researchers, and collaborators working with **VenoScan** and **VenoScan-Geo**. It covers repository layout, artifact ownership (Git vs. GitHub Releases vs. local-only files), module-by-module responsibilities, programmatic Python SDK usage, CLI & HTTP API specifications, end-to-end training reproduction from raw SnakeCLEF 2023 archives, verification checks, troubleshooting, and extension points.
 
-> Looking for mathematical formulas, loss derivations, ablation statistics, and LayerCAM analysis? See [**`ARCHITECTURE.md`**](ARCHITECTURE.md).  
+> Looking for the peer-reviewed IEEE research methodology monograph, pseudocode algorithms, and literature references (`[1]`–`[26]`)? See [**`METHODOLOGY.md`**](METHODOLOGY.md).  
+> Looking for system architecture specs, ablation statistics, and LayerCAM post-mortems? See [**`ARCHITECTURE.md`**](ARCHITECTURE.md).  
 > Looking for a 60-second setup and headline benchmark overview? See [**`README.md`**](README.md).
 
 ---
@@ -28,11 +29,11 @@ VenoScan separates lightweight source code and documentation (committed to Git) 
 
 | Category | Path(s) | Approx. Size | Distribution Channel |
 | :--- | :--- | :---: | :--- |
-| **Source Code & Launcher** | `*.py` (15 modules), `Launch_VenoScan.bat`, `requirements.txt` | ~180 KB | Committed to Git (`main`) |
-| **Documentation & Legal** | `README.md`, `ARCHITECTURE.md`, `PROJECT_GUIDE.md`, `LICENSE`, `CITATION.cff` | ~85 KB | Committed to Git (`main`) |
+| **Source Code & Launcher** | `*.py` (16 modules), `Launch_VenoScan.bat`, `requirements.txt` | ~195 KB | Committed to Git (`main`) |
+| **Documentation & Legal** | `README.md`, `METHODOLOGY.md`, `ARCHITECTURE.md`, `PROJECT_GUIDE.md`, `LICENSE`, `CITATION.cff` | ~130 KB | Committed to Git (`main`) |
 | **Frozen Release Metadata** | `release/species_map.json`, `release/calibration_params.json`, `release/country_priors.npz` | ~0.8 MB | Committed to Git (`main`) |
 | **Bundled Blind-Test Demo Pack** | `demo_samples/manifest.json` + `demo_samples/images/*.jpg` (24 single-photo specimens) | 1.85 MB | Committed to Git (`main`) |
-| **Publication Figures & Tables** | `results/figures/*.png` (13 paper figures + showcase card), `results/*.{csv,md,tex}` | ~15–20 MB | Committed to Git (`main`) |
+| **Publication Figures & Tables** | `results/figures/*.png` (20 PNGs: `fig1`–`fig16`, `meth_fig1`–`meth_fig3` + `demo_triage_showcase.png`), `results/*.{csv,md,tex}` | ~20–26 MB | Committed to Git (`main`) |
 | **Pretrained Inference Weights** | `release/venoscan_convnextv2_base_384_fp16.pt`, `release/venoscan_effnetv2_m_384_fp16.pt`, `release/yolov8m-oiv7.pt` | **340.2 MB** | **GitHub Releases `v1.0.0`** (auto-fetched by `download_weights.py`) |
 | **Local Runtime Isolation** | `.venv/`, `.cache/` (`torch`, `huggingface`, `timm`, `ultralytics`, `matplotlib`) | ~3.0–5.5 GB | Strictly local (`.gitignore`) |
 | **Training Dataset & Checkpoints** | `data/`, `checkpoints/`, `results/preds/` | ~20–25 GB | Strictly local (`.gitignore`; only for retraining) |
@@ -58,10 +59,11 @@ config.py  (portable ROOT, .cache/ containment, CUDA/MPS/CPU auto-detect, all co
   │            │
   │            ├──▶ train.py           (9 controlled runs -> checkpoints/<exp>/)
   │            ├──▶ evaluate.py        (4-view TTA, Platt cal, τ*, Geo prior -> fig1–fig6)
-  │            │      ├──▶ analytics_charts.py  (EDA, histograms, dashboard, head-to-head -> fig7–fig9, fig12–fig13)
+  │            │      ├──▶ analytics_charts.py  (EDA, histograms, dashboard, head-to-head, arch & 4-mode charts -> fig7–fig9, fig12–fig16)
   │            │      ├──▶ bootstrap_stats.py   (1,000 paired bootstrap 95% CIs & p-values)
   │            │      └──▶ export_release.py    (fp16 EMA weights, country_priors.npz, demo_samples/)
-  │            └──▶ gradcam.py         (300-DPI Stage-3 LayerCAM & error grids -> fig10–fig11)
+  │            ├──▶ gradcam.py         (300-DPI 65/35 Blended Ensemble LayerCAM & error grids -> fig10–fig11)
+  │            └──▶ generate_methodology_figures.py  (300-DPI IEEE methodology artwork -> meth_fig1–meth_fig3)
   │
   └──▶ Standalone Runtime & Serving Stack (Zero Dataset Needed)
          ├── download_weights.py  (streamed, size-verified GitHub Releases v1.0.0 fetcher)
@@ -92,9 +94,10 @@ config.py  (portable ROOT, .cache/ containment, CUDA/MPS/CPU auto-detect, all co
 | **`dataset.py`** | `SnakeDataset`, `build_transforms()`, `build_species_sampler()`, `load_box_lookup()`, `worker_init_fn()` | EXIF-safe RGB decoding, on-the-fly RAM cropping (`5–25%` train margin jitter / `15%` eval margin), hue-safe `albumentations` pipelines (`light_aug=True` for `384px` runs), capped `20×` inverse-$\sqrt{N_s}$ sampler, and Windows-safe OpenCV thread locking. |
 | **`model.py`** | `create_model()`, `SafeGeM`, `SnakeClassifier`, `CustomScratchCNN`, `BinaryHeadWrapper`, `StandardBinaryLoss`, `ClinicalDualHeadLoss` | Defines all 5 pure-CNN architectures, float32-clamped `SafeGeM`, device-safe `_disable_cuda_amp()` wrapper (works on CUDA, MPS, and CPU), and the 3-term clinical dual-head loss. |
 | **`train.py`** | `python train.py --exp <name> [--epochs N] [--resume] [--smoke-test]` | Manages all 9 experiments in `EXPERIMENTS`, frozen-backbone warmup, `LLRD=0.85` `AdamW`, cosine scheduler with 5% linear warmup, `ModelEmaV3(decay=0.9992)`, gradient checkpointing (`384px`), `bf16` autocast, early stopping (`patience=5` on Val PR-AUC), and full resume checkpoints. |
-| **`evaluate.py`** | `python evaluate.py [--force]` | Runs/caches validation and blind-test predictions in `results/preds/*.npz` (4-view TTA + full `fp16` species logits on ensemble members), fits Validation-only `80/20` fusion, Platt calibrators, `τ*`, and `β=0.75` country prior; writes `calibration_params.json`, `ablation_table_test.{csv,md,tex}`, `test_predictions_ensemble.csv`, and **Figures 1–6**. |
-| **`analytics_charts.py`** | `python analytics_charts.py` | Computes complete confusion-matrix & calibration audit (`full_metrics_report.csv`) and generates **Figures 7, 8, 9, 12, and 13** at `300 DPI`. |
-| **`gradcam.py`** | `python gradcam.py` | Generates **Figure 10** (Real photos vs. Raw baseline vs. ConvNeXt-V2 Stage-3 LayerCAM & EffNetV2-M LayerCAM) and **Figure 11** (Hardest False Negatives vs. Harmless Batesian Mimics paired with Signed LayerCAM). |
+| **`evaluate.py`** | `python evaluate.py [--force]` | Runs/caches validation and blind-test predictions in `results/preds/*.npz` (4-view TTA + full `fp16` species logits on ensemble members), fits Validation-only `80/20` fusion, Platt calibrators, `τ*`, and `β=0.75` country prior; writes `calibration_params.json`, `ablation_table_test.{csv,md,tex}`, `test_predictions_ensemble.csv`, and **Figures 1–6** (`2×3` Train/Val loss & convergence, Single + Multi-Angle ROC/PR, ablation staircase, Visual/Geo reliability + Bayes sweep, `2×2` 4-mode confusion matrices, and 1,784-species progression). |
+| **`analytics_charts.py`** | `python analytics_charts.py` | Computes complete confusion-matrix & calibration audit (`full_metrics_report.csv`) and generates **Figures 7, 8, 9, 12, 13, 14, 15, and 16** at `300 DPI` (preserving `fig7_dataset_eda_histograms.png` intact, plus multi-angle risk separation, 13-model dashboard, `2×3` head-to-head comparison, architecture diagram, `2×2` 4-mode matrix, multi-angle/Platt mechanism, and bootstrap forest + regional geo lift). |
+| **`gradcam.py`** | `python gradcam.py` | Generates **Figure 10** (6-column comparison: field photo + YOLO box, `384×384` crop, Exp 3 raw baseline, ConvNeXt-V2 Stage-3 LayerCAM, EffNetV2-M `bn2` LayerCAM, and `65/35` Blended Ensemble LayerCAM) and **Figure 11** (Hardest False Negatives vs. Nominal `MIVS = 0` Taxonomic/Non-MIVS Edge Cases paired with Verdict-Signed `65/35` Ensemble LayerCAM and species-keyed badges). |
+| **`generate_methodology_figures.py`** | `python generate_methodology_figures.py` | Generates **Methodology Artwork Figures 1–3** (`meth_fig1_end_to_end_architecture.png`, `meth_fig2_dual_head_topology_and_loss.png`, `meth_fig3_training_and_4mode_inference.png`) at `300 DPI` using only stdlib + `matplotlib`. |
 | **`bootstrap_stats.py`** | `python bootstrap_stats.py` | Runs `1,000` paired bootstrap resamples on blind test Image (`14,117`) and Observation (`7,816`) predictions; exports `bootstrap_ci_test.csv` and `statistical_significance.{csv,md}`. |
 | **`export_release.py`** | `python export_release.py` | Strips training states and quantizes EMA weights to `fp16` (`4.0×` smaller), exports 209-country `country_priors.npz` (`0.47 MB`), copies `species_map.json` / `calibration_params.json` / `yolov8m-oiv7.pt`, and builds the 24-specimen `demo_samples/` pack (`1.85 MB`). |
 
@@ -205,13 +208,13 @@ python predict.py [OPTIONS]
 
 ### Step 1 — Create Environment & Install CUDA PyTorch
 ```bash
-git clone [https://github.com/AstaPasta0/VenoScan.git](https://github.com/AstaPasta0/VenoScan.git)
+git clone https://github.com/AstaPasta0/VenoScan.git
 cd VenoScan
 python -m venv .venv
 # Windows PowerShell: .venv\Scripts\Activate.ps1
 # Linux / macOS:      source .venv/bin/activate
 
-pip install --no-cache-dir torch torchvision --index-url [https://download.pytorch.org/whl/cu128](https://download.pytorch.org/whl/cu128)
+pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu128
 pip install --no-cache-dir -r requirements.txt
 ```
 
@@ -291,13 +294,14 @@ python train.py --exp exp7_effnetv2_m_384
   * `history.csv` — Per-epoch training/validation metrics table (feeds `fig1_learning_curves.png`).
   * `manifest.json` — Reproducibility receipt written upon completion.
 
-### Step 5 — Evaluate, Generate All 13 Figures, Verify Statistics & Export Release Bundle
+### Step 5 — Evaluate, Generate All 20 PNGs, Verify Statistics & Export Release Bundle
 ```bash
-python evaluate.py           # Cached .npz inference (+4-view TTA), Val calibration/τ*, CSV/MD/LaTeX tables & fig1–fig6
-python analytics_charts.py   # full_metrics_report.csv & fig7, fig8, fig9, fig12, fig13 (300 DPI)
-python gradcam.py            # Sink-free Stage-3 LayerCAM fig10 & fig11 (300 DPI)
-python bootstrap_stats.py    # 1,000-resample 95% Bootstrap CIs & paired two-sided p-values
-python export_release.py     # Compresses EMA weights to fp16 (340.2 MB) & builds demo_samples/ (1.85 MB)
+python evaluate.py                     # Cached .npz inference (+4-view TTA), Val calibration/τ*, CSV/MD/LaTeX tables & fig1–fig6
+python analytics_charts.py             # full_metrics_report.csv & fig7–fig9, fig12–fig16 (300 DPI; preserves fig7 if present)
+python gradcam.py                      # Sink-free 65/35 Blended Ensemble LayerCAM fig10 & fig11 (300 DPI)
+python generate_methodology_figures.py # IEEE methodology & architecture artwork meth_fig1–meth_fig3 (300 DPI)
+python bootstrap_stats.py              # 1,000-resample 95% Bootstrap CIs & paired two-sided p-values
+python export_release.py               # Compresses EMA weights to fp16 (340.2 MB) & builds demo_samples/ + demo_triage_showcase.png
 ```
 *(Pass `python evaluate.py --force` only if you want to ignore cached `results/preds/*.npz` files and recompute GPU inference from scratch.)*
 
@@ -308,8 +312,8 @@ python export_release.py     # Compresses EMA weights to fp16 (340.2 MB) & build
 Run these lightweight checks after making code changes or cloning onto a new machine:
 
 ```bash
-# 1. Syntax-verify all 15 Python modules
-python -m py_compile config.py prepare_data.py detect_boxes.py dataset.py model.py train.py evaluate.py analytics_charts.py gradcam.py bootstrap_stats.py export_release.py download_weights.py species_kb.py predict.py app.py
+# 1. Syntax-verify all 16 Python modules
+python -m py_compile config.py prepare_data.py detect_boxes.py dataset.py model.py train.py evaluate.py analytics_charts.py gradcam.py generate_methodology_figures.py bootstrap_stats.py export_release.py download_weights.py species_kb.py predict.py app.py
 
 # 2. Verify release weights integrity (auto-downloads if missing)
 python download_weights.py
